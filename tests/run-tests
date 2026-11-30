@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+mkdir -m 700 "$scratch/runtime" "$scratch/config" "$scratch/cache"
+export XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache"
+export GSETTINGS_BACKEND=memory GIO_USE_VFS=local NO_AT_BRIDGE=1 GTK_USE_PORTAL=0
+export GDK_BACKEND=x11 XDG_SESSION_TYPE=x11 PYTHONDONTWRITEBYTECODE=1
+unset WAYLAND_DISPLAY
+xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp' dbus-run-session --config-file=tests/bus.conf -- sh -ec '
+    export CLICKFLOW_PRIVATE_XVFB="$DISPLAY"
+    metacity --no-composite --sm-disable >"$XDG_RUNTIME_DIR/wm.log" 2>&1 &
+    wm=$!
+    sleep .2
+    kill -0 "$wm" || { cat "$XDG_RUNTIME_DIR/wm.log"; exit 1; }
+    trap "kill $wm 2>/dev/null || true" EXIT
+    /usr/bin/python3 -m unittest discover -v -s tests
+'

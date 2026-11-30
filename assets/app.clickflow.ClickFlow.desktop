@@ -1,0 +1,18 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=ClickFlow
+GenericName=Autoclicker
+Comment=Repeat mouse clicks with configurable timing and global shortcuts
+Exec=clickflow
+Icon=app.clickflow.ClickFlow
+Terminal=false
+StartupNotify=true
+StartupWMClass=app.clickflow.ClickFlow
+Categories=Utility;GTK;
+Keywords=mouse;click;autoclicker;repeat;automation;
+Actions=Stop;
+
+[Desktop Action Stop]
+Name=Stop clicking
+Exec=clickflow --stop
