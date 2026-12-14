@@ -1,5 +1,7 @@
 """Native GTK widgets, iconography and application palette."""
 import math
+import os
+from functools import lru_cache
 from importlib import resources
 
 import gi
@@ -123,8 +125,19 @@ def rule():
     return style(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), "rule")
 
 
+@lru_cache(maxsize=6)
 def app_icon(size):
     data = resources.files(__package__).joinpath("icon.svg").read_bytes()
+    if os.getenv("FLATPAK_ID"):
+        # Render only the embedded icon with the runtime's librsvg.
+        import cairo
+        gi.require_version("Rsvg","2.0")
+        from gi.repository import Rsvg
+        image = cairo.ImageSurface(cairo.FORMAT_ARGB32,size,size)
+        viewport = Rsvg.Rectangle()
+        viewport.width = viewport.height = size
+        Rsvg.Handle.new_from_data(data).render_document(cairo.Context(image),viewport)
+        return Gdk.pixbuf_get_from_surface(image,0,0,size,size)
     loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
     loader.set_size(size, size)
     loader.write(data)

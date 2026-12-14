@@ -1,0 +1,22 @@
+pkgname=clickflow-bin
+pkgver=6.3.0
+pkgrel=1
+pkgdesc='Local GTK mouse and keyboard automation with editable routines'
+arch=('any')
+url='https://github.com/27kiki/ClickFlow'
+license=('MIT' 'LGPL-2.1-or-later')
+depends=('python>=3.10' 'python-gobject' 'python-cairo' 'gtk3' 'librsvg' 'adwaita-icon-theme')
+optdepends=('xdg-desktop-portal: Wayland permissions')
+provides=('clickflow')
+conflicts=('clickflow')
+source=("clickflow-$pkgver.tar.gz")
+sha256sums=('@SHA256@')
+
+package() {
+    cd "clickflow-$pkgver"
+    install -Dm755 clickflow "$pkgdir/usr/bin/clickflow"
+    install -Dm644 app.clickflow.ClickFlow.desktop "$pkgdir/usr/share/applications/app.clickflow.ClickFlow.desktop"
+    install -Dm644 app.clickflow.ClickFlow.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/app.clickflow.ClickFlow.svg"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 THIRD-PARTY.md "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY.md"
+}

@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_ID = "app.clickflow.ClickFlow"
-DEB = "clickflow_1.0.0_all.deb"
+DEB = "clickflow_6.3.0_all.deb"
 PORTABLE = "ClickFlow.pyz"
 
 

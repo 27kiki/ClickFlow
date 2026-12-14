@@ -28,7 +28,10 @@ jobs:
             xvfb xauth x11-xkb-utils metacity dbus-daemon fakeroot
 
       - name: Build release packages
-        run: /usr/bin/python3 -I packaging/build.py dist
+        run: |
+          /usr/bin/python3 -I packaging/build.py dist
+          /usr/bin/python3 -I packaging/formats.py dist
+          tests/check-formats dist
 
       - name: Run all tests against the build
         env:
@@ -44,7 +47,9 @@ jobs:
         with:
           name: clickflow-linux
           path: |
-            dist/clickflow_1.0.0_all.deb
+            dist/clickflow_6.3.0_all.deb
             dist/ClickFlow.pyz
+            dist/clickflow-6.3.0.tar.gz
+            dist/PKGBUILD
             dist/SHA256SUMS
           if-no-files-found: error

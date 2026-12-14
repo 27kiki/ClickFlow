@@ -2,8 +2,8 @@
 Version=1.0
 Type=Application
 Name=ClickFlow
-GenericName=Autoclicker
-Comment=Repeat mouse clicks with configurable timing and global shortcuts
+GenericName=Mouse and keyboard automation
+Comment=Automate clicks, keys and routines with configurable timing and shortcuts
 Exec=clickflow
 Icon=app.clickflow.ClickFlow
 Terminal=false
@@ -14,5 +14,5 @@ Keywords=mouse;click;autoclicker;repeat;automation;
 Actions=Stop;
 
 [Desktop Action Stop]
-Name=Stop clicking
+Name=Stop automation
 Exec=clickflow --stop

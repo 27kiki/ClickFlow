@@ -45,7 +45,7 @@ class Application(Gtk.Application):
 def main():
     args = sys.argv[1:]
     if args in (["--help"], ["-h"]):
-        print("Usage: clickflow [--toggle | --stop | --version]\nOpen ClickFlow, toggle an existing session, or stop clicking.")
+        print("Usage: clickflow [--toggle | --stop | --check | --version]\nOpen ClickFlow, toggle an existing session, or stop clicking.")
         return 0
     if args == ["--version"]:
         print("ClickFlow 6.3.0")
