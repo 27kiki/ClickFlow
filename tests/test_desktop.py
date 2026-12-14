@@ -82,7 +82,7 @@ class DesktopTests(unittest.TestCase):
         w = self.w
         w.parts[3].set_text("0")
         w.parts[0].set_text("1")
-        self.assertEqual(w.cfg.interval, MAX_MS)
+        self.assertEqual(w.cfg.interval, 3_600_000)
         w.hide()
         self.rx.tap("F6")
         until(lambda: w.engine.stats().total == 1)
