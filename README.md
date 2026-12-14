@@ -1,4 +1,6 @@
-# ClickFlow 6.3
+# ClickFlow 2.0
+
+[Download for Linux Mint and Debian](https://github.com/27kiki/ClickFlow/releases/download/v2.0.0/clickflow_2.0.0_all.deb) · [Portable executable](https://github.com/27kiki/ClickFlow/releases/download/v2.0.0/ClickFlow.pyz) · [All builds](https://github.com/27kiki/ClickFlow/releases/tag/v2.0.0) · [Release notes](RELEASE_NOTES.md)
 
 ClickFlow automates mouse and keyboard input on Linux. Start with one repeated click or build a sequence of typed text, keyboard shortcuts, pointer paths and waits. The application opens idle, stores its data locally and has no telemetry.
 
@@ -15,15 +17,15 @@ ClickFlow automates mouse and keyboard input on Linux. Start with one repeated c
 
 ## Install or remove
 
-These are candidate builds for review. See the [test matrix](docs/compatibility.md) before choosing a package. Check downloaded files with `sha256sum --check --ignore-missing SHA256SUMS`. Run the app as your normal desktop user.
+Get the [ClickFlow 2.0 downloads and checksums](https://github.com/27kiki/ClickFlow/releases/tag/v2.0.0). See the [test matrix](docs/compatibility.md) before choosing a package. Check downloaded files with `sha256sum --check --ignore-missing SHA256SUMS`. Run the app as your normal desktop user.
 
-- **Debian or Mint**. In the folder containing the package run `sudo apt install ./clickflow_6.3.0_all.deb`. Open ClickFlow in the application menu or run `clickflow`. Uninstall with `sudo apt remove clickflow`.
+- **Debian or Mint**. In the folder containing the package run `sudo apt install ./clickflow_2.0.0_all.deb`. Open ClickFlow in the application menu or run `clickflow`. Uninstall with `sudo apt remove clickflow`.
 - **Portable**. Run `chmod +x ClickFlow.pyz` followed by `./ClickFlow.pyz --check` and `./ClickFlow.pyz`. Delete the file to remove it. Python-Xlib and six are bundled. On Mint install runtime dependencies with `sudo apt install python3-gi-cairo gir1.2-gtk-3.0 librsvg2-common adwaita-icon-theme`.
-- **Tar archive**. Run `tar xf clickflow-6.3.0.tar.gz` and `cd clickflow-6.3.0`. Run `./clickflow` directly or `./install-user.sh install` for a per-user launcher in ~/.local. Keep the matching archive and run `./install-user.sh uninstall` to remove it.
-- **AppImage**. On x86-64, make the file executable and run `./ClickFlow-6.3.0-x86_64.AppImage`. Without FUSE use `--appimage-extract-and-run`. Delete the file to remove it. The tar and AppImage builds have the same host dependencies as the portable executable.
-- **RPM candidate**. On a Fedora test machine use `sudo dnf install ./clickflow-6.3.0-1.noarch.rpm` and `sudo dnf remove clickflow`. Native installation remains unverified.
+- **Tar archive**. Run `tar xf clickflow-2.0.0.tar.gz` and `cd clickflow-2.0.0`. Run `./clickflow` directly or `./install-user.sh install` for a per-user launcher in ~/.local. Keep the matching archive and run `./install-user.sh uninstall` to remove it.
+- **AppImage**. On x86-64, make the file executable and run `./ClickFlow-2.0.0-x86_64.AppImage`. Without FUSE use `--appimage-extract-and-run`. Delete the file to remove it. The tar and AppImage builds have the same host dependencies as the portable executable.
+- **RPM candidate**. On a Fedora test machine use `sudo dnf install ./clickflow-2.0.0-1.noarch.rpm` and `sudo dnf remove clickflow`. Native installation remains unverified.
 - **Arch recipe**. Place the generated PKGBUILD and tarball together. Review the recipe and run `makepkg -si` as a regular user on an Arch test system. Remove with `sudo pacman -R clickflow-bin`. This is a local recipe, pending Arch validation and publication.
-- **Flatpak candidate**. Requires the GNOME 50 runtime. Run `flatpak install --user --bundle ./ClickFlow-6.3.0.flatpak`, then `flatpak run app.clickflow.ClickFlow`. Remove with `flatpak uninstall --user app.clickflow.ClickFlow`. Portal and panel integration depend on the session. Flatpak uses its own private configuration directory.
+- **Flatpak candidate**. Requires the GNOME 50 runtime. Run `flatpak install --user --bundle ./ClickFlow-2.0.0.flatpak`, then `flatpak run app.clickflow.ClickFlow`. Remove with `flatpak uninstall --user app.clickflow.ClickFlow`. Portal and panel integration depend on the session. Flatpak uses its own private configuration directory.
 
 ## Keyboard and routines
 

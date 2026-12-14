@@ -1,8 +1,8 @@
 # Changelog
 
-## 6.3.0 candidate, 14 December 2026
+## 2.0.0, 14 December 2026
 
-The version follows the ASTRA 6.3 specification. This is a development build based on the 1.0.0 tag.
+ClickFlow 2.0 builds on the original 1.0.0 release.
 
 - Kept the original F6/F8 workflow, system appearance, tray recovery and instance commands. Added timed runs, adjustable holds, start delays, hold-to-run shortcuts and stored positions.
 - Added keyboard chords, text, explicit transitions, path interpolation, scrolling, drags and interruptible waits. Extended timing beyond one hour.

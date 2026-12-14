@@ -9,29 +9,29 @@ mkdir "$HOME"
 cd "$dist"
 sha256sum --check SHA256SUMS
 ./ClickFlow.pyz --check
-tar -xzf clickflow-6.3.0.tar.gz -C "$tmp"
+tar -xzf clickflow-2.0.0.tar.gz -C "$tmp"
 export PREFIX="$tmp/prefix"
-"$tmp/clickflow-6.3.0/install-user.sh" install
+"$tmp/clickflow-2.0.0/install-user.sh" install
 desktop-file-validate "$PREFIX/share/applications/app.clickflow.ClickFlow.desktop"
 "$PREFIX/bin/clickflow" --version
-"$tmp/clickflow-6.3.0/install-user.sh" uninstall
+"$tmp/clickflow-2.0.0/install-user.sh" uninstall
 test ! -e "$PREFIX/bin/clickflow"
 bash -n PKGBUILD
-grep -q "$(sha256sum clickflow-6.3.0.tar.gz | cut -d' ' -f1)" PKGBUILD
-if test -f ClickFlow-6.3.0-x86_64.AppImage; then
-    ./ClickFlow-6.3.0-x86_64.AppImage --appimage-extract-and-run --check
-    ./ClickFlow-6.3.0-x86_64.AppImage --appimage-extract-and-run --version
+grep -q "$(sha256sum clickflow-2.0.0.tar.gz | cut -d' ' -f1)" PKGBUILD
+if test -f ClickFlow-2.0.0-x86_64.AppImage; then
+    ./ClickFlow-2.0.0-x86_64.AppImage --appimage-extract-and-run --check
+    ./ClickFlow-2.0.0-x86_64.AppImage --appimage-extract-and-run --version
 fi
-if test -f clickflow-6.3.0-1.noarch.rpm; then
+if test -f clickflow-2.0.0-1.noarch.rpm; then
     rpmkeys --checksig ./*.rpm
     rpm2cpio ./*.rpm > "$tmp/pkg.cpio"
     (cd "$tmp" && cpio -id --quiet < pkg.cpio)
     cmp "$tmp/usr/bin/clickflow" ClickFlow.pyz
     "$tmp/usr/bin/clickflow" --check
 fi
-if test -f ClickFlow-6.3.0.flatpak; then
+if test -f ClickFlow-2.0.0.flatpak; then
     export FLATPAK_USER_DIR="$tmp/user" XDG_DATA_HOME="$tmp/data"
-    flatpak install --user --noninteractive --no-deps --bundle ./ClickFlow-6.3.0.flatpak
+    flatpak install --user --noninteractive --no-deps --bundle ./ClickFlow-2.0.0.flatpak
     flatpak run --user app.clickflow.ClickFlow --check
     flatpak run --user app.clickflow.ClickFlow --version
     flatpak uninstall --user --noninteractive app.clickflow.ClickFlow

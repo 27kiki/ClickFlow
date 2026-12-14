@@ -52,12 +52,12 @@ def main():
         )
         return 0
     if args == ["--version"]:
-        print("ClickFlow 6.3.0")
+        print("ClickFlow 2.0.0")
         return 0
     if args not in ([], ["--toggle"], ["--stop"]):
         print("Unknown arguments. Use clickflow --help.", file=sys.stderr)
         return 2
-    GLib.set_application_name("ClickFlow")
+    GLib.set_application_name("ClickFlow 2.0")
     GLib.set_prgname("app.clickflow.ClickFlow")
     if not Gtk.init_check()[0]:
         print(

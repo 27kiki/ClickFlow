@@ -1,4 +1,4 @@
-# ClickFlow 6.3.0 — Editable mouse and keyboard routines for Linux
+# ClickFlow 2.0 — Editable mouse and keyboard routines for Linux
 
 ClickFlow now lets you build a sequence from clicks, drags, typed text, key combinations and waits. For a single repeated click, choose a button and interval, then use F6 to start and F8 to stop on X11. The app always opens idle.
 
@@ -13,13 +13,13 @@ ClickFlow now lets you build a sequence from clicks, drags, typed text, key comb
 
 ## Performance and fixes
 
-On Linux Mint 22.3 x86-64 with Xvfb, median process CPU dropped from 3.72% to 2.03% at 10 clicks/s and from 23.76% to 16.31% at the 1 ms setting. Observed rates were 9.9994 and 999.9702 clicks/s. Idle CPU rose from 2.15% to 3.08%. Memory was about 5 MiB higher. Three short paired runs are documented in the [benchmark report](docs/verification.md). Performance depends on hardware, desktop and target application.
+In pre-release tests on Linux Mint 22.3 x86-64 with Xvfb, median process CPU dropped from 3.72% to 2.03% at 10 clicks/s and from 23.76% to 16.31% at the 1 ms setting. Observed rates were 9.9994 and 999.9702 clicks/s. Idle CPU rose from 2.15% to 3.08%. Memory was about 5 MiB higher. Three short paired runs are documented in the [benchmark report](docs/verification.md). Performance depends on hardware, desktop and target application.
 
 The scheduler now interrupts long delays, accepts intervals beyond one hour, checks overlapping holds and recursive calls, and releases owned inputs when playback stops. X11 reserves additional emergency bindings while a routine holds modifiers. An unavailable required binding blocks the job. The 53 local tests included emergency cancellation, paired inputs, recording, portal revocation, package installation and removal.
 
 ## Install and upgrade
 
-Download a matching file and SHA256SUMS from the release assets. Run `sha256sum --check --ignore-missing SHA256SUMS`. On Mint, install with `sudo apt install ./clickflow_6.3.0_all.deb` and open ClickFlow from the menu. For a portable copy, run `chmod +x ClickFlow.pyz` and `./ClickFlow.pyz`. The portable file requires Python 3.10+, GTK 3, PyGObject, Cairo and SVG support.
+Download a matching file and SHA256SUMS from the release assets. Run `sha256sum --check --ignore-missing SHA256SUMS`. On Mint, install with `sudo apt install ./clickflow_2.0.0_all.deb` and open ClickFlow from the menu. For a portable copy, run `chmod +x ClickFlow.pyz` and `./ClickFlow.pyz`. The portable file requires Python 3.10+, GTK 3, PyGObject, Cairo and SVG support.
 
 Back up your existing ClickFlow configuration folder before opening the new version. V1 preferences load automatically. Use Settings to export a full backup. Imports do not run automatically. Review saved text and key actions before sharing. [Migration guide](docs/migration.md) and [source builds](docs/development.md)
 

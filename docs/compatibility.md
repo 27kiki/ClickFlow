@@ -1,4 +1,4 @@
-# Compatibility matrix for the 6.3 candidate
+# Compatibility matrix for ClickFlow 2.0
 
 Results through 14 December 2026. A package build alone does not establish support. All actual input tests used an isolated virtual display. No login desktop received test input.
 
@@ -8,7 +8,7 @@ Results through 14 December 2026. A package build alone does not establish suppo
 | Linux Mint 22.3 | x86-64 | Private D-Bus service on the Xvfb harness | Simulated RemoteDesktop and GlobalShortcuts for buttons, keyboard, scrolling, consent, revocation and routine assignments | Protocol tests passed. No real Wayland session |
 | Linux Mint 22.3 | x86-64 | Shell and GNOME 50 runtime | Tar installation, version, launcher validation and removal. AppImage extract-and-run. RPM digest and executable extraction. Flatpak isolated installation, dependency/version checks and removal | Smoke checks only |
 | Linux Mint 22.3 | x86-64 | Cinnamon X11 and Wayland | Debian, portable, tar, AppImage. Panel, permission prompts, live targets and graphical installation | Untested |
-| Ubuntu 24.04 | x86-64 | GNOME X11 and Wayland | Debian, portable, tar, Flatpak. CI configuration uses virtual X11 | Hosted CI and real desktops untested |
+| Ubuntu 24.04 | x86-64 | GNOME X11 and Wayland | Debian, portable, tar, Flatpak. CI configuration uses virtual X11 | CI uses Xvfb. Real desktops untested |
 | Debian 13 | x86-64 | XFCE, MATE, LXQt on X11, GNOME Wayland | Debian, portable, tar | Untested |
 | Fedora 43 | x86-64 | GNOME and KDE Plasma Wayland | RPM and Flatpak. Native package resolution and desktop portals | Untested |
 | Arch Linux rolling | x86-64 | KDE Plasma and Hyprland Wayland, XFCE X11 | Local PKGBUILD syntax and checksum checked on Mint. No makepkg build | Untested on Arch |
@@ -19,7 +19,7 @@ Results through 14 December 2026. A package build alone does not establish suppo
 | NixOS 26.05 | x86-64 | GNOME or Plasma Wayland | Flatpak candidate. Native Python launcher expects /usr/bin/python3 | Untested |
 | All target distributions | ARM64 | Any desktop and session | Pure Python code is portable in principle. Native GTK, runtime and packaging need separate builds | Untested, no support claim |
 
-The distribution versions in untested rows are test targets. They are not verified installations. No VM engine, KVM or Arch makepkg was available on the build host. The remote GitHub Actions workflow was not dispatched.
+The distribution versions in untested rows are test targets. They are not verified installations. No VM engine, KVM or Arch makepkg was available on the build host. Check the [GitHub Actions runs](https://github.com/27kiki/ClickFlow/actions) for the latest Ubuntu build status.
 
 ## Session rules
 

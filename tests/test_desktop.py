@@ -273,7 +273,7 @@ class DesktopTests(unittest.TestCase):
         traywin.destroy()
         until(w.get_visible)
         self.assertEqual([i.get_label() for i in w.menu.get_children() if not isinstance(i, Gtk.SeparatorMenuItem)],
-                         ["Open ClickFlow", "Start", "Stop", "Quit"])
+                         ["Open ClickFlow 2.0", "Start", "Stop", "Quit"])
 
     def test_clean_shutdown_while_clicking(self):
         self.w.start_run()

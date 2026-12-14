@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "clickflow-6.3.0"
+NAME = "clickflow-2.0.0"
 APP = "app.clickflow.ClickFlow"
 RUNTIME_SHA = "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46"
 
@@ -95,7 +95,7 @@ def appimage(temp, dest, folder, runtime):
         "1795996800",
         "-no-progress",
     )
-    out = dest / "ClickFlow-6.3.0-x86_64.AppImage"
+    out = dest / "ClickFlow-2.0.0-x86_64.AppImage"
     out.write_bytes(runtime.read_bytes() + fs.read_bytes())
     out.chmod(0o755)
 
@@ -123,7 +123,7 @@ def flatpak(temp, dest, folder):
         build,
     )
     run("flatpak", "build-export", repo, build, "stable")
-    run("flatpak", "build-bundle", repo, dest / "ClickFlow-6.3.0.flatpak", APP, "stable")
+    run("flatpak", "build-bundle", repo, dest / "ClickFlow-2.0.0.flatpak", APP, "stable")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
-# ClickFlow 6.3 validation report
+# ClickFlow 2.0 validation report
 
-**Review candidate, 14 December 2026.** The source is based on 27kiki/ClickFlow v1.0.0 at 03c985e. All 53 test cases passed in two local groups on Linux Mint 22.3 x86-64, Python 3.12, GTK 3.24.41 and Python-Xlib 0.33. A private Metacity, Xvfb and session bus isolated desktop input. [Compatibility and remaining platform checks](compatibility.md)
+**ClickFlow 2.0, 14 December 2026.** The source is based on 27kiki/ClickFlow v1.0.0 at 03c985e. All 53 test cases passed in two local groups on Linux Mint 22.3 x86-64, Python 3.12, GTK 3.24.41 and Python-Xlib 0.33. A private Metacity, Xvfb and session bus isolated desktop input. [Compatibility and remaining platform checks](compatibility.md)
 
 ## Evidence
 
@@ -18,16 +18,16 @@ The full test command is documented in [development](development.md). To split t
 
 ## Three paired benchmark runs
 
-Each pair starts the original tag and then the candidate on separate fresh private displays, using the same tests/benchmark and tests/benchmark.py files. The app is visible at its default size. Each workload lasts three seconds. The table shows medians across the three runs for each cell. The [raw paired measurements](results/paired.csv) include receiver counts and the [first audit sample](results/1.0.0.csv) is separate. This is a short local comparison, not a long-duration stability test.
+The measured 2.0 engine was labeled 6.3.0 during development. The raw CSV retains that label. Only naming, packaging metadata and documentation changed after this benchmark. Each pair starts the original tag and then the candidate on separate fresh private displays, using the same tests/benchmark and tests/benchmark.py files. The app is visible at its default size. Each workload lasts three seconds. The table shows medians across the three runs for each cell. The [raw paired measurements](results/paired.csv) include receiver counts and the [first audit sample](results/1.0.0.csv) is separate. This is a short local comparison, not a long-duration stability test.
 
 | Setting | Version | CPU, one core | RSS MiB | CPS | Mean gap ms | Gap SD ms | p95 absolute error ms | Stop and join ms |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | Idle | 1.0.0 | 2.15% | 65.43 | 0 | — | — | — | — |
-| Idle | 6.3.0 | 3.08% | 70.70 | 0 | — | — | — | — |
+| Idle | 2.0.0 | 3.08% | 70.70 | 0 | — | — | — | — |
 | 100 ms | 1.0.0 | 3.72% | 65.95 | 9.9991 | 100.0089 | 0.0951 | 0.1853 | 0.3459 |
-| 100 ms | 6.3.0 | 2.03% | 71.16 | 9.9994 | 100.0062 | 0.0793 | 0.1651 | 0.6175 |
+| 100 ms | 2.0.0 | 2.03% | 71.16 | 9.9994 | 100.0062 | 0.0793 | 0.1651 | 0.6175 |
 | 1 ms | 1.0.0 | 23.76% | 66.68 | 999.5716 | 1.0004 | 0.0504 | 0.1284 | 0.3640 |
-| 1 ms | 6.3.0 | 16.31% | 71.56 | 999.9702 | 1.0000 | 0.0584 | 0.1174 | 0.4254 |
+| 1 ms | 2.0.0 | 16.31% | 71.56 | 999.9702 | 1.0000 | 0.0584 | 0.1174 | 0.4254 |
 
 Active CPU fell in these samples. Idle CPU increased 0.93 percentage points, RSS increased by 4.88–5.26 MiB and high-rate gap variability increased slightly. The additional UI and monitoring have a cost. Measurements include GTK and the receiver client in the benchmark process. The X server and window manager are separate processes. Stop and join is measured at the worker boundary. It excludes keyboard event handling and is distinct from the F8 test. CPS uses the reciprocal of mean monotonic time between backend starts. An independent X window counted a pair for every attempted click in the recorded benchmark samples. Other applications can filter or miss input.
 
@@ -35,7 +35,7 @@ Active CPU fell in these samples. Idle CPU increased 0.93 percentage points, RSS
 
 | Specification | State | Scope and remaining work |
 |---|---|---|
-| 1. Existing project | Complete locally | Full repository and history, development branch, audit, baseline and incremental commits. No remote publication. |
+| 1. Existing project | Complete | Full repository and history, release branch, audit, baseline and incremental commits. |
 | 2. Quick workflow | Implemented | Original click controls, commands, shortcuts, themes, tray and settings retained. Tests cover original behavior except intentionally extended timing/count ranges. |
 | 3. Engine | Partial performance goal | Monotonic scheduling, cancellation, bounded telemetry and held-input recovery implemented. Active CPU improved. Idle CPU and RAM reduction targets remain open. No multi-day soak or forced hardware disconnect tests. |
 | 4. Direct automation | Implemented on virtual X11 with limits | Counts, duration, holds, delays, shortcut modes, text, combinations and position lists. Smooth speed uses travel duration. Chords and layout-sensitive text need testing beyond the virtual keymap. Absolute motion unavailable on Wayland. |
@@ -45,5 +45,5 @@ Active CPU fell in these samples. Idle CPU increased 0.93 percentage points, RSS
 | 8. Monitoring | Implemented | Click and key rates, counts, elapsed and estimated remaining time, current top-level step and iteration, timing errors, graphs and local history. Delivery to arbitrary apps cannot be verified. |
 | 9. Profiles and recovery | Implemented | Named profiles, folders and tags as searchable labels, import, export, shortcut checks, private writes and recovery copies. Imported routine dependencies must already exist by name. |
 | 10. Linux and distribution | Partial, native tests outstanding | See the matrix. No native RPM install, Arch build, AppImage FUSE launch, real Wayland session, ARM64 or distribution VM sweep. |
-| 11. Engineering | Implemented locally | Modular core, typed actions, mock device, clock, isolated integration and CI configuration. Hosted CI and long-run desktop qualification are untested. |
-| 12. Delivery | Ready for review | Branch, packages, test evidence, migration guide, changelog and proposed release announcement are local. Production release and signing await owner review. |
+| 11. Engineering | Implemented locally | Modular core, typed actions, mock device, clock, isolated integration and CI configuration. See GitHub Actions for hosted CI status. Long-run desktop qualification is untested. |
+| 12. Delivery | Ready for review | The source, packages, test evidence, migration guide, changelog and release notes are prepared. The packages are unsigned. |

@@ -52,7 +52,7 @@ def wrap_label(cls):
 
 class Window(Gtk.ApplicationWindow, Preferences, Routines):
     def __init__(self, app):
-        super().__init__(application=app, title="ClickFlow")
+        super().__init__(application=app, title="ClickFlow 2.0")
         self.store = Store()
         self.cfg, warning = self.store.load()
         self.engine = Engine()
@@ -211,7 +211,7 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
             b.set_tooltip_text(f"{name}   Ctrl+{len(self.navigation)}")
             b.connect("clicked", lambda _, n=name: self.navigate(n))
         add(menu, box(), True)
-        self.rail_text.append(add(menu, pad(label("ClickFlow  6.3", "sub"), 10, 5)))
+        self.rail_text.append(add(menu, pad(label("Version 2.0.0", "sub"), 10, 5)))
         self.pages = {}
         self.stack = Gtk.Stack(
             homogeneous=False, transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=145
@@ -228,7 +228,7 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
         header = Gtk.HeaderBar(show_close_button=True)
         identity = box(gap=8)
         add(identity, Gtk.Image.new_from_pixbuf(app_icon(28)))
-        add(identity, label("ClickFlow", "brand"))
+        add(identity, label("ClickFlow 2.0", "brand"))
         header.pack_start(identity)
         self.prefs = style(Gtk.Button(), "flat")
         self.prefs.add(icon("preferences-system-symbolic", 18))
@@ -853,7 +853,7 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
     def setup_tray(self):
         self.menu = Gtk.Menu()
         for title, callback in [
-            ("Open ClickFlow", self.present_window),
+            ("Open ClickFlow 2.0", self.present_window),
             ("Start", self.start_run),
             ("Stop", lambda: self.action("emergency")),
             ("Quit", self.quit_app),
@@ -887,8 +887,8 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
                 pass
         else:
             self.tray = Gtk.StatusIcon.new_from_pixbuf(app_icon(24))
-            self.tray.set_title("ClickFlow")
-            self.tray.set_tooltip_text("ClickFlow")
+            self.tray.set_title("ClickFlow 2.0")
+            self.tray.set_tooltip_text("ClickFlow 2.0")
             self.tray.connect("activate", lambda *_: self.present_window())
             self.tray.connect(
                 "popup-menu",

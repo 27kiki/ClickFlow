@@ -1,5 +1,5 @@
 Name:           clickflow
-Version:        6.3.0
+Version:        2.0.0
 Release:        1%{?dist}
 Summary:        Local desktop mouse and keyboard automation
 License:        MIT AND LGPL-2.1-or-later

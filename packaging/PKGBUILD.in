@@ -1,5 +1,5 @@
 pkgname=clickflow-bin
-pkgver=6.3.0
+pkgver=2.0.0
 pkgrel=1
 pkgdesc='Local GTK mouse and keyboard automation with editable routines'
 arch=('any')

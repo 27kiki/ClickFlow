@@ -94,7 +94,7 @@ class ReleaseTests(unittest.TestCase):
                                                   if "Package: clickflow" not in record.splitlines()))
         self.options["FAKEROOTDONTTRYCHOWN"] = "1"
         dpkg = ["fakeroot", "dpkg", f"--root={root}", f"--log={root}/dpkg.log"]
-        self.run_cmd([*dpkg, "--install", str(self.dist / "clickflow_6.3.0_all.deb")])
+        self.run_cmd([*dpkg, "--install", str(self.dist / "clickflow_2.0.0_all.deb")])
         program = root / "usr/bin/clickflow"
         desktop = root / "usr/share/applications" / (APP + ".desktop")
         self.run_cmd(["desktop-file-validate", str(desktop)])
@@ -102,7 +102,7 @@ class ReleaseTests(unittest.TestCase):
         installed_status = self.run_cmd(["dpkg-query", f"--admindir={admin}", "-W",
                                          "-f", "${Status}", "clickflow"])
         self.assertEqual(installed_status.stdout, "install ok installed")
-        self.assertEqual(self.run_cmd([str(program), "--version"]).stdout.strip(), "ClickFlow 6.3.0")
+        self.assertEqual(self.run_cmd([str(program), "--version"]).stdout.strip(), "ClickFlow 2.0.0")
         self.options["PATH"] = str(program.parent) + ":" + self.options["PATH"]
         self.options["XDG_DATA_DIRS"] = str(root / "usr/share") + ":/usr/local/share:/usr/share"
         # The GUI inherits launcher output; use a file so capture_output doesn't wait for its exit.
@@ -118,7 +118,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_single_file_launch_and_shutdown(self):
         program = self.dist / "ClickFlow.pyz"
-        self.assertEqual(self.run_cmd([str(program), "--version"]).stdout.strip(), "ClickFlow 6.3.0")
+        self.assertEqual(self.run_cmd([str(program), "--version"]).stdout.strip(), "ClickFlow 2.0.0")
         with (self.base / "portable.log").open("w") as log:
             proc = subprocess.Popen([str(program)], env=self.options, stdout=log, stderr=log)
             try:

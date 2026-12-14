@@ -1,7 +1,7 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=ClickFlow
+Name=ClickFlow 2.0
 GenericName=Mouse and keyboard automation
 Comment=Automate clicks, keys and routines with configurable timing and shortcuts
 Exec=clickflow

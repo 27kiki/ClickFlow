@@ -47,9 +47,9 @@ jobs:
         with:
           name: clickflow-linux
           path: |
-            dist/clickflow_6.3.0_all.deb
+            dist/clickflow_2.0.0_all.deb
             dist/ClickFlow.pyz
-            dist/clickflow-6.3.0.tar.gz
+            dist/clickflow-2.0.0.tar.gz
             dist/PKGBUILD
             dist/SHA256SUMS
           if-no-files-found: error

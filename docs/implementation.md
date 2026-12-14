@@ -1,4 +1,4 @@
-# ASTRA 6.3 implementation plan
+# ClickFlow 2.0 implementation plan
 
 The release baseline is 27kiki/ClickFlow main, tag v1.0.0, commit 03c985e. That tag was the only commit and branch tip at checkout. MIT. Python 3.10+, PyGObject, GTK 3, Cairo and python-xlib. Retain the single-instance command line, settings path, numeric conversions, XTEST and portal connections, key grab rollback, tray recovery, GTK widgets, icon, packaging and private desktop tests. The original engine could only issue complete click pairs at the live cursor. The settings file lacked versioning and the UI imposed a one-hour interval limit. No recorder or routine format existed.
 

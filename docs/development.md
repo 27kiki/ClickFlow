@@ -1,6 +1,6 @@
 # Build and test ClickFlow
 
-Use a clean checkout of develop/astra-6.3. The baseline tag is v1.0.0. Commands run at the repository root with the distribution Python. On Mint 22.3 or an Ubuntu 24.04 build machine, install the following as build dependencies.
+Use a clean checkout of the v2.0.0 tag or the release/2.0 branch. The baseline tag is v1.0.0. Commands run at the repository root with the distribution Python. On Mint 22.3 or an Ubuntu 24.04 build machine, install the following as build dependencies.
 
 ```sh
 sudo apt install python3-gi-cairo gir1.2-gtk-3.0 python3-xlib python3-six \
@@ -30,7 +30,7 @@ Use a Mint or Debian-family packaging host with RPM tools, cpio, squashfs-tools 
 tests/check-formats dist
 ```
 
-Omit individual flags for formats without prerequisites. The RPM spec targets Fedora-style dependency names. It packages the portable tar payload. The Arch template embeds the generated tar digest for a local makepkg build. Replace the local source with a real, versioned release URL and generate .SRCINFO before an AUR submission. Neither the recipe nor any package has been published. The Flatpak build uses the installed GNOME platform for both build initialization and runtime. It copies prebuilt Python sources, requests Wayland, fallback X11 and IPC, and uses the portal for Wayland input. It does not request host device or home access. Its smoke test creates a separate temporary Flatpak user installation. An AppImage still needs system Python, GTK and Cairo. Its smoke test uses extract-and-run mode.
+Omit individual flags for formats without prerequisites. The RPM spec targets Fedora-style dependency names. It packages the portable tar payload. The Arch template embeds the generated tar digest for a local makepkg build. Replace the local source with a real, versioned release URL and generate .SRCINFO before an AUR submission. The local recipe has not been submitted to the AUR. The Flatpak build uses the installed GNOME platform for both build initialization and runtime. It copies prebuilt Python sources, requests Wayland, fallback X11 and IPC, and uses the portal for Wayland input. It does not request host device or home access. Its smoke test creates a separate temporary Flatpak user installation. An AppImage still needs system Python, GTK and Cairo. Its smoke test uses extract-and-run mode.
 
 ## Automated checks
 
@@ -40,7 +40,7 @@ The test runner creates a private Xvfb display, Metacity instance, session bus a
 PYTHONPATH=.:tests /usr/bin/python3 -m unittest -v test_core test_engine test_library
 ```
 
-The timing conversion regression includes all 3,600,000 previously accepted millisecond intervals. It takes longer than the desktop tests. A virtual clock exercises the ten-cycle practice sequence. The benchmark script measures real XTEST traffic, not the virtual clock. Do not compare benchmark times across unrelated hosts. The CI workflow builds and verifies the Debian, portable, tar and recipe files and runs the desktop suite on Ubuntu. A GitHub-hosted run has not been observed for this branch.
+The timing conversion regression includes all 3,600,000 previously accepted millisecond intervals. It takes longer than the desktop tests. A virtual clock exercises the ten-cycle practice sequence. The benchmark script measures real XTEST traffic, not the virtual clock. Do not compare benchmark times across unrelated hosts. The CI workflow builds and verifies the Debian, portable, tar and recipe files and runs the desktop suite on Ubuntu. See the [GitHub Actions runs](https://github.com/27kiki/ClickFlow/actions) for current hosted CI results.
 
 ## Manual checks before publishing
 
