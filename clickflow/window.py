@@ -567,7 +567,15 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
         backend = self.portal.open_pointer if self.portal else XPointer
         s = self.engine.stats()
         self.before = (s.total,s.keys,s.inputs)
-        if self.engine.play(steps,self.library.actions,backend,lambda:GLib.idle_add(self.finished),standalone=standalone):
+        if self.hotkeys:
+            self.hotkeys.reserve_stop(steps,self.library.actions,standalone)
+        try:
+            started = self.engine.play(steps,self.library.actions,backend,lambda:GLib.idle_add(self.finished),standalone=standalone)
+        except Exception:
+            if self.hotkeys:
+                self.hotkeys.restore_stop()
+            raise
+        if started:
             self.pending_finish = True
             if self.cfg.sound:
                 self.get_display().beep()
@@ -579,6 +587,11 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
         self.pending_finish = self.held_run = False
         if not self.dead:
             s = self.engine.stats()
+            if self.hotkeys and self.hotkeys.io:
+                try:
+                    self.hotkeys.restore_stop()
+                except (ValueError,OSError) as exc:
+                    self.backend_failed(str(exc))
             self.guard(lambda:self.log_run(s))
             if s.error:
                 self.notice = s.error

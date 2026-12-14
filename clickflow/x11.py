@@ -8,6 +8,7 @@ from gi.repository import Gdk, GLib
 from Xlib import X, XK, display, error
 from Xlib.ext import xtest
 from .keys import character_symbol, check_keys, symbol
+from .model import analyze, chord
 
 MODS = ("Ctrl", "Alt", "Shift", "Super")
 MOD_KEYS = {"Control_L", "Control_R", "Shift_L", "Shift_R", "Super_L", "Super_R",
@@ -165,7 +166,27 @@ class XHotkeys:
         variants = {sum(group) for n in range(len(ignored) + 1) for group in combinations(ignored, n)}
         return masks, variants
 
-    def bind(self, toggle, emergency, extra=None):
+    def reserve_stop(self, actions, library, standalone=False):
+        """Keep stop reachable while the job itself changes the X modifier mask."""
+        modifiers = set()
+        aliases = {"Control":"Ctrl","Alt":"Alt","Shift":"Shift","Super":"Super","Meta":"Alt"}
+        def inspect(a):
+            if a.kind=="text":
+                modifiers.add("Shift")
+            if a.kind in ("key","down"):
+                for key in chord(a.key):
+                    prefix = key.split("_")[0]
+                    if prefix in aliases:
+                        modifiers.add(aliases[prefix])
+        analyze(actions,library,inspect,standalone=standalone)
+        if modifiers:
+            self.bind(*self.names[:3],held_mods=tuple(sorted(modifiers)))
+
+    def restore_stop(self):
+        if self.names and self.names[3]:
+            self.bind(*self.names[:3])
+
+    def bind(self, toggle, emergency, extra=None, held_mods=()):
         desired = {}
         masks, variants = self._modifier_masks()
         shortcuts = dict(toggle=toggle, emergency=emergency, **(extra or {}))
@@ -179,8 +200,13 @@ class XHotkeys:
                 mask |= masks[m]
             if action == "toggle":
                 toggle_code = code
-            for locks in variants:
-                pair = code, mask | locks
+            locks_and_mods = set(variants)
+            if action=="emergency":
+                for mod in held_mods:
+                    if mod in masks:
+                        locks_and_mods |= {locks | masks[mod] for locks in locks_and_mods}
+            for value in {mask | locks for locks in locks_and_mods}:
+                pair = code, value
                 if pair in desired:
                     raise ValueError("Choose two different shortcuts.")
                 desired[pair] = action
@@ -202,7 +228,7 @@ class XHotkeys:
         for pair in self.bindings.keys() - desired.keys():
             self.root.ungrab_key(*pair)
         self.bindings = desired
-        self.names = toggle, emergency, extra
+        self.names = toggle, emergency, extra, held_mods
         self.toggle_code = toggle_code
         self.conn.sync()
         GLib.idle_add(self._drain)
