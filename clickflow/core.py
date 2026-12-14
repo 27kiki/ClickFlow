@@ -1,14 +1,14 @@
 """Configuration, precise conversions, and the interruptible click worker."""
-import json
 import os
 import re
-import tempfile
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, field
 from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP, localcontext
 from pathlib import Path
 
-from .model import BUTTONS, MAX_COUNT, MAX_MS
+from .model import BUTTONS, MAX_COUNT, MAX_MS, Action, integer, positions, chord
 from .engine import Engine, Stats
+from .themes import Theme, THEMES
+from .storage import read, write, unpack, document
 
 
 def interval_parts(ms):
@@ -66,9 +66,35 @@ class Settings:
     emergency: str = "F8"
     theme: str = "System"
     tray: bool = False
+    above: bool = False
+    compact: bool = False
+    sound: bool = False
+    hold_mode: bool = False
+    hold: int = 0
+    delay: int = 0
+    duration: int = 0
+    points: list = field(default_factory=list)
+    positioned: bool = False
+    custom: dict = field(default_factory=lambda: asdict(Theme()))
+    keyboard: dict = field(default_factory=lambda: Action("key", count=0, delay=1500).data())
+
+    def mouse(self):
+        return Action("click", button=self.button, interval=self.interval,
+                      count=self.limit if self.limited else 0, hold=self.hold,
+                      duration=self.duration, delay=self.delay,
+                      points=self.points if self.positioned else [])
+
+    @classmethod
+    def parse(cls, raw, legacy=False):
+        names = {f.name for f in fields(cls)}
+        if not isinstance(raw,dict) or (not legacy and raw.keys()-names):
+            raise ValueError("Unknown settings format.")
+        cfg = cls(**{k:v for k,v in raw.items() if k in names})
+        cfg.validate()
+        return cfg
 
     def validate(self):
-        if (self.button not in BUTTONS or self.theme not in ("System", "Light", "Dark")
+        if (not isinstance(self.button,str) or self.button not in BUTTONS or self.theme not in THEMES
                 or self.input_mode not in ("Interval", "CPS")):
             raise ValueError("Unknown setting.")
         if type(self.interval) is not int or not 1 <= self.interval <= MAX_MS:
@@ -76,6 +102,17 @@ class Settings:
         if type(self.limit) is not int or type(self.limited) is not bool or type(self.tray) is not bool:
             raise ValueError("Invalid count or switch setting.")
         click_count(self.limit)
+        for flag in (self.above,self.compact,self.sound,self.hold_mode,self.positioned):
+            if type(flag) is not bool:
+                raise ValueError("Invalid switch.")
+        for n in (self.hold,self.delay,self.duration):
+            integer(n,"time")
+        positions(self.points)
+        Theme.parse(self.custom)
+        if Action.parse(self.keyboard).kind not in ("key","text"):
+            raise ValueError("Expected a keyboard action.")
+        chord(self.toggle)
+        chord(self.emergency)
         if any(not isinstance(s, str) or not 1 <= len(s) <= 120 for s in (self.toggle, self.emergency)):
             raise ValueError("Invalid shortcut.")
         if self.toggle == self.emergency:
@@ -88,32 +125,22 @@ class Store:
         self.path = path or base / "clickflow" / "settings.json"
 
     def load(self):
+        self.blocked = False
         try:
-            with self.path.open("rb") as source:
-                data = source.read(16_385)
-            if len(data) > 16_384:
-                raise ValueError("Settings file is too large.")
-            raw = json.loads(data.decode("utf-8"))
-            if not isinstance(raw, dict):
-                raise ValueError("Expected a settings object.")
-            cfg = Settings(**{f.name: raw[f.name] for f in fields(Settings) if f.name in raw})
-            cfg.validate()
-            return cfg, ""
+            raw = read(self.path)
+            if "clickflow" not in raw:
+                if self.path.stat().st_size > 16384:
+                    raise ValueError("Legacy settings file is too large.")
+                return Settings.parse(raw, legacy=True), ""
+            return Settings.parse(unpack(raw, "settings")), ""
         except FileNotFoundError:
             return Settings(), ""
         except (OSError, ValueError, TypeError, RecursionError) as exc:
-            return Settings(), f"Could not read settings. Using defaults. {exc}"
+            self.blocked = True
+            return Settings(), f"Could not read settings. Original retained. Restore a backup in Settings. {exc}"
 
     def save(self, cfg):
+        if getattr(self,"blocked",False):
+            raise ValueError("Restore settings from a backup first.")
         cfg.validate()
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, temp = tempfile.mkstemp(dir=self.path.parent, prefix=".settings-")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as out:
-                json.dump(asdict(cfg), out, indent=2)
-                out.write("\n")
-                out.flush()
-                os.fsync(out.fileno())
-            os.replace(temp, self.path)
-        finally:
-            Path(temp).unlink(missing_ok=True)
+        write(self.path,document("settings",asdict(cfg)),backup=True)
