@@ -1,10 +1,12 @@
 """Native GTK widgets, iconography and application palette."""
+
 import math
 import os
 from functools import lru_cache
 from importlib import resources
 
 import gi
+
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gtk
 
@@ -84,8 +86,9 @@ def label(value, cls=None, align=0):
 
 
 def box(vertical=False, gap=0):
-    return Gtk.Box(orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL,
-                   spacing=gap)
+    return Gtk.Box(
+        orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL, spacing=gap
+    )
 
 
 def pad(widget, x, y=None):
@@ -131,13 +134,15 @@ def app_icon(size):
     if os.getenv("FLATPAK_ID"):
         # Render only the embedded icon with the runtime's librsvg.
         import cairo
-        gi.require_version("Rsvg","2.0")
+
+        gi.require_version("Rsvg", "2.0")
         from gi.repository import Rsvg
-        image = cairo.ImageSurface(cairo.FORMAT_ARGB32,size,size)
+
+        image = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
         viewport = Rsvg.Rectangle()
         viewport.width = viewport.height = size
-        Rsvg.Handle.new_from_data(data).render_document(cairo.Context(image),viewport)
-        return Gdk.pixbuf_get_from_surface(image,0,0,size,size)
+        Rsvg.Handle.new_from_data(data).render_document(cairo.Context(image), viewport)
+        return Gdk.pixbuf_get_from_surface(image, 0, 0, size, size)
     loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
     loader.set_size(size, size)
     loader.write(data)
@@ -196,14 +201,14 @@ class Trace(Gtk.DrawingArea):
         vals = [0] * (48 - len(vals)) + vals
         peak = max(1, *vals)
         color = self.get_style_context().get_color(self.get_state_flags())
-        cr.set_source_rgba(color.red,color.green,color.blue,.18)
+        cr.set_source_rgba(color.red, color.green, color.blue, 0.18)
         cr.set_line_width(1)
         for i in (0, 1, 2):
             y = 3 + (h - 6) * i / 2
             cr.move_to(0, y)
             cr.line_to(w, y)
         cr.stroke()
-        Gdk.cairo_set_source_rgba(cr,color)
+        Gdk.cairo_set_source_rgba(cr, color)
         cr.set_line_width(1.6)
         for i, value in enumerate(vals):
             x, y = 2 + (w - 5) * i / 47, h - 3 - (h - 6) * value / peak

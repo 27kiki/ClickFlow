@@ -3,13 +3,15 @@
 import sys
 
 if __name__ == "__main__":
-    if sys.version_info < (3,10):
+    if sys.version_info < (3, 10):
         sys.exit("ClickFlow needs Python 3.10 or later.")
     try:
         import cairo
         from clickflow.main import main
-        if sys.argv[1:]==["--check"]:
+
+        if sys.argv[1:] == ["--check"]:
             from clickflow.design import app_icon
+
             app_icon(24)
             print("ClickFlow dependencies available. Desktop capabilities are checked at launch.")
         else:

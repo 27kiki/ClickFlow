@@ -12,6 +12,7 @@ class ConversionTests(unittest.TestCase):
     def test_parts_range(self):
         for ms in (1, 999, 1000, 60_000, MAX_MS - 1, MAX_MS):
             self.assertEqual(from_parts(interval_parts(ms)), ms)
+            self.assertEqual(from_cps(cps_text(ms)), ms)
 
     def test_all_integer_interval_and_cps_roundtrips(self):
         for ms in range(1, 3_600_001):

@@ -1,4 +1,5 @@
 """Versioned preferences and precise time conversions."""
+
 import os
 import re
 from dataclasses import asdict, dataclass, fields, field
@@ -35,7 +36,7 @@ def from_parts(values):
 def cps_text(ms):
     if ms <= 3600000:
         rate = (Decimal(1000) / ms).quantize(Decimal("1e-14"), rounding=ROUND_CEILING)
-        return format(rate,"f").rstrip("0").rstrip(".")
+        return format(rate, "f").rstrip("0").rstrip(".")
     with localcontext() as ctx:
         ctx.prec = 48
         rate = (Decimal(1000) / ms).quantize(Decimal("1e-36"), rounding=ROUND_CEILING)
@@ -82,37 +83,50 @@ class Settings:
     keyboard: dict = field(default_factory=lambda: Action("key", count=0, delay=1500).data())
 
     def mouse(self):
-        return Action("click", button=self.button, interval=self.interval,
-                      count=self.limit if self.limited else 0, hold=self.hold,
-                      duration=self.duration, delay=self.delay,
-                      points=self.points if self.positioned else [])
+        return Action(
+            "click",
+            button=self.button,
+            interval=self.interval,
+            count=self.limit if self.limited else 0,
+            hold=self.hold,
+            duration=self.duration,
+            delay=self.delay,
+            points=self.points if self.positioned else [],
+        )
 
     @classmethod
     def parse(cls, raw, legacy=False):
         names = {f.name for f in fields(cls)}
-        if not isinstance(raw,dict) or (not legacy and raw.keys()-names):
+        if not isinstance(raw, dict) or (not legacy and raw.keys() - names):
             raise ValueError("Unknown settings format.")
-        cfg = cls(**{k:v for k,v in raw.items() if k in names})
+        cfg = cls(**{k: v for k, v in raw.items() if k in names})
         cfg.validate()
         return cfg
 
     def validate(self):
-        if (not isinstance(self.button,str) or self.button not in BUTTONS or self.theme not in THEMES
-                or self.input_mode not in ("Interval", "CPS")):
+        if (
+            not isinstance(self.button, str)
+            or self.button not in BUTTONS
+            or self.theme not in THEMES
+            or self.input_mode not in ("Interval", "CPS")
+        ):
             raise ValueError("Unknown setting.")
         if type(self.interval) is not int or not 1 <= self.interval <= MAX_MS:
             raise ValueError("Invalid interval.")
         if type(self.limit) is not int or type(self.limited) is not bool or type(self.tray) is not bool:
             raise ValueError("Invalid count or switch setting.")
         click_count(self.limit)
-        for flag in (self.above,self.compact,self.sound,self.hold_mode,self.positioned):
+        for flag in (self.above, self.compact, self.sound, self.hold_mode, self.positioned):
             if type(flag) is not bool:
                 raise ValueError("Invalid switch.")
-        for n in (self.hold,self.delay,self.duration):
-            integer(n,"time")
+        for n in (self.hold, self.delay, self.duration):
+            integer(n, "time")
         positions(self.points)
+        if self.positioned and not self.points:
+            raise ValueError("Select at least one saved position.")
+        self.mouse().check()
         Theme.parse(self.custom)
-        if Action.parse(self.keyboard).kind not in ("key","text"):
+        if Action.parse(self.keyboard).kind not in ("key", "text"):
             raise ValueError("Expected a keyboard action.")
         chord(self.toggle)
         chord(self.emergency)
@@ -140,10 +154,13 @@ class Store:
             return Settings(), ""
         except (OSError, ValueError, TypeError, RecursionError) as exc:
             self.blocked = True
-            return Settings(), f"Could not read settings. Original retained. Restore a backup in Settings. {exc}"
+            return (
+                Settings(),
+                f"Could not read settings. Original retained. Restore a backup in Settings. {exc}",
+            )
 
     def save(self, cfg):
-        if getattr(self,"blocked",False):
+        if getattr(self, "blocked", False):
             raise ValueError("Restore settings from a backup first.")
         cfg.validate()
-        write(self.path,document("settings",asdict(cfg)),backup=True)
+        write(self.path, document("settings", asdict(cfg)), backup=True)

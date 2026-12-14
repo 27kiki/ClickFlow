@@ -1,4 +1,5 @@
 """One monotonic clock per run. Generators yield absolute nanosecond deadlines."""
+
 import heapq
 import math
 import time
@@ -29,7 +30,7 @@ class Scheduler:
                     left = deadline - self.now()
                     if left <= 0:
                         break
-                    if self.cancel.wait(min(left, 3600*10**9)/1e9):
+                    if self.cancel.wait(min(left, 3600 * 10**9) / 1e9):
                         raise Stopped()
         except Stopped:
             pass
@@ -71,6 +72,7 @@ class Scheduler:
             t += a.delay * MS
             yield t
             if a.kind == "loop":
+                outer_iteration = self.iteration
                 n = 0
                 while not a.count or n < a.count:
                     n += 1
@@ -78,8 +80,9 @@ class Scheduler:
                     begin = t
                     t = yield from self.sequence(a.children, t)
                     if t == begin and (not a.count or n < a.count):
-                        t = max(t+MS, self.now())
+                        t = max(t + MS, self.now())
                         yield t
+                self.iteration = outer_iteration
             elif a.kind == "parallel":
                 # Interleave independent branches on one connection; no thread fan-out.
                 queue = [(t, j, self.sequence([c], t)) for j, c in enumerate(a.children) if c.enabled]
@@ -117,8 +120,8 @@ class Scheduler:
 
     def repeat(self, a, t):
         n = 0
-        period, hold = a.interval*MS, a.hold*MS
-        until = t + a.duration*MS if a.duration else None
+        period, hold = a.interval * MS, a.hold * MS
+        until = t + a.duration * MS if a.duration else None
         number = a.count * (len(a.text) if a.kind == "text" else 1)
         keys = chord(a.key) if a.kind == "key" else []
         previous = None
@@ -130,10 +133,10 @@ class Scheduler:
             if until and actual >= until:
                 break
             if previous is not None:
-                self.event("timing", (actual-previous, period))
+                self.event("timing", (actual - previous, period))
             previous = actual
             if not self.iteration:
-                self.progress(a, self.index, n+1)
+                self.progress(a, self.index, n + 1)
             if a.points:
                 self.io.move(*a.points[n % len(a.points)])
                 self.event("move", True)
@@ -155,7 +158,7 @@ class Scheduler:
             n += 1
             if number and n >= number:
                 return t + hold
-            t = max(t+period, self.now())
+            t = max(t + period, self.now())
         if until:
             yield until
         return until or t
@@ -170,12 +173,12 @@ class Scheduler:
             t = start
             last = (x, y)
             while t < end:
-                t = min(end, max(t+16*MS, self.now()))
+                t = min(end, max(t + 16 * MS, self.now()))
                 yield t
-                p = (t-start)/(end-start)
-                u = p*p*(3-2*p) if a.path == "Ease" else p
-                bend = math.sin(p*math.pi)*.18 if a.path == "Arc" else 0
-                point = round(x+(a.x-x)*u), round(y+(a.y-y)*u*(1-bend))
+                p = (t - start) / (end - start)
+                u = p * p * (3 - 2 * p) if a.path == "Ease" else p
+                bend = math.sin(p * math.pi) * 0.18 if a.path == "Arc" else 0
+                point = round(x + (a.x - x) * u), round(y + (a.y - y) * u * (1 - bend))
                 if point != last:
                     self.io.move(*point)
                     self.event("move", True)

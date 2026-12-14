@@ -1,4 +1,5 @@
 """Portable, inert action documents. Validation always precedes playback."""
+
 from dataclasses import dataclass, field
 from decimal import Decimal
 import re
@@ -8,10 +9,20 @@ MAX_MS = 2**63 - 1
 MAX_COUNT = MAX_MS
 UNITS = {"ms": 1, "sec": 1000, "min": 60000, "hr": 3600000, "days": 86400000}
 KINDS = {
-    "click": "Mouse click", "key": "Key or chord", "text": "Type text", "wait": "Wait",
-    "move": "Move pointer", "drag": "Drag", "scroll": "Scroll", "down": "Key down",
-    "up": "Key up", "press": "Button down", "release": "Button up",
-    "loop": "Loop", "parallel": "Together", "call": "Run routine",
+    "click": "Mouse click",
+    "key": "Key or chord",
+    "text": "Type text",
+    "wait": "Wait",
+    "move": "Move pointer",
+    "drag": "Drag",
+    "scroll": "Scroll",
+    "down": "Key down",
+    "up": "Key up",
+    "press": "Button down",
+    "release": "Button up",
+    "loop": "Loop",
+    "parallel": "Together",
+    "call": "Run routine",
 }
 MODS = {"Ctrl": "Control_L", "Shift": "Shift_L", "Alt": "Alt_L", "Super": "Super_L"}
 GROUPS = ("loop", "parallel")
@@ -19,12 +30,20 @@ PATHS = ("Linear", "Ease", "Arc")
 COMMON = {"kind", "enabled", "delay"}
 REPEAT = {"interval", "hold", "count", "duration"}
 PARAMS = {
-    "click": REPEAT | {"button", "points"}, "key": REPEAT | {"key"},
-    "text": {"text", "interval", "count", "duration"}, "wait": {"duration"},
-    "move": {"x", "y", "duration", "path"}, "drag": {"button", "x", "y", "duration", "path"},
-    "scroll": {"steps", "horizontal"}, "down": {"key"}, "up": {"key"},
-    "press": {"button"}, "release": {"button"}, "loop": {"children", "count"},
-    "parallel": {"children"}, "call": {"target"},
+    "click": REPEAT | {"button", "points"},
+    "key": REPEAT | {"key"},
+    "text": {"text", "interval", "count", "duration"},
+    "wait": {"duration"},
+    "move": {"x", "y", "duration", "path"},
+    "drag": {"button", "x", "y", "duration", "path"},
+    "scroll": {"steps", "horizontal"},
+    "down": {"key"},
+    "up": {"key"},
+    "press": {"button"},
+    "release": {"button"},
+    "loop": {"children", "count"},
+    "parallel": {"children"},
+    "call": {"target"},
 }
 
 
@@ -44,16 +63,23 @@ def integer(value, name, minimum=0, maximum=MAX_MS):
 
 
 def string(value, name, empty=False):
-    if (not isinstance(value, str) or '\x00' in value or (not empty and not value.strip())
-            or any(0xd800 <= ord(c) <= 0xdfff for c in value)):
+    if (
+        not isinstance(value, str)
+        or "\x00" in value
+        or (not empty and not value.strip())
+        or any(0xD800 <= ord(c) <= 0xDFFF for c in value)
+    ):
         raise ValueError(f"Invalid {name}.")
     return value
 
 
 def chord(value):
     keys = [MODS.get(k, k) for k in string(value, "key").split("+")]
-    if (any(not re.fullmatch(r"[a-zA-Z0-9_]{1,80}", k) for k in keys)
-            or len(keys) != len(set(keys)) or len(keys) > 8):
+    if (
+        any(not re.fullmatch(r"[a-zA-Z0-9_]{1,80}", k) for k in keys)
+        or len(keys) != len(set(keys))
+        or len(keys) > 8
+    ):
         raise ValueError("Use distinct key names, for example Ctrl+Shift+a or space.")
     return keys
 
@@ -65,7 +91,7 @@ def positions(points):
         if not isinstance(pair, list) or len(pair) != 2:
             raise ValueError("Use x,y pairs.")
         for n in pair:
-            integer(n, "a screen coordinate", 0, 2**31-1)
+            integer(n, "a screen coordinate", 0, 2**31 - 1)
     return points
 
 
@@ -107,7 +133,7 @@ class Action:
         a = cls(**raw)
         if not isinstance(a.children, list):
             raise ValueError("Expected a list of steps.")
-        a.children = [cls.parse(c, depth+1) for c in a.children]
+        a.children = [cls.parse(c, depth + 1) for c in a.children]
         a.check()
         return a
 
@@ -121,7 +147,9 @@ class Action:
         if self.kind in ("click", "key", "text"):
             if self.duration and self.count:
                 raise ValueError("Choose count or duration, not both.")
-            if (self.count != 1 and self.hold > self.interval) or (self.duration and self.hold > self.duration):
+            if (self.count != 1 and self.hold > self.interval) or (
+                self.duration and self.hold > self.duration
+            ):
                 raise ValueError("A repeated hold cannot exceed its interval or total time.")
         if self.kind == "wait" and not self.duration:
             raise ValueError("Wait must be at least 1 ms.")
@@ -143,15 +171,25 @@ class Action:
 
     def summary(self):
         k = self.kind
-        info = {"click": self.button, "key": self.key, "text": f"{len(self.text)} characters",
-                "wait": f"{self.duration:,} ms", "down": self.key, "up": self.key,
-                "press": self.button, "release": self.button, "call": self.target,
-                "scroll": f"{self.steps:+d} {'horizontal' if self.horizontal else 'vertical'}",
-                "move": f"{self.x}, {self.y}", "drag": f"{self.button} to {self.x}, {self.y}",
-                "loop": f"× {self.count or '∞'}", "parallel": f"{len(self.children)} branches"}[k]
+        info = {
+            "click": self.button,
+            "key": self.key,
+            "text": f"{len(self.text)} characters",
+            "wait": f"{self.duration:,} ms",
+            "down": self.key,
+            "up": self.key,
+            "press": self.button,
+            "release": self.button,
+            "call": self.target,
+            "scroll": f"{self.steps:+d} {'horizontal' if self.horizontal else 'vertical'}",
+            "move": f"{self.x}, {self.y}",
+            "drag": f"{self.button} to {self.x}, {self.y}",
+            "loop": f"× {self.count or '∞'}",
+            "parallel": f"{len(self.children)} branches",
+        }[k]
         if k in ("key", "click", "text"):
             info += f"  /  {self.duration:,} ms total" if self.duration else f"  × {self.count or '∞'}"
-            if self.count != 1 or k == 'text':
+            if self.count != 1 or k == "text":
                 info += f"  /  every {self.interval:,} ms"
             if self.hold:
                 info += f"  /  hold {self.hold:,} ms"
@@ -189,39 +227,41 @@ def analyze(actions, library=None, inspect=None, *, standalone=False):
                     if a.target not in library:
                         raise ValueError(f"Missing routine {a.target}.")
                     if a.target not in cache:
-                        cache[a.target] = series(library[a.target], stack+(a.target,), depth+1)
+                        cache[a.target] = series(library[a.target], stack + (a.target,), depth + 1)
                     length, resources = cache[a.target]
                 elif k in GROUPS:
                     if not any(c.enabled for c in a.children):
                         raise ValueError("Add at least one enabled child step.")
                     if k == "loop":
-                        length, resources = series(a.children, stack, depth+1)
+                        length, resources = series(a.children, stack, depth + 1)
                         if length is not None:
                             length = length * a.count if a.count else None
                     else:
                         for branch in a.children:
                             if not branch.enabled:
                                 continue
-                            duration, keys = series([branch], stack, depth+1)
-                            if resources & keys or ("text" in resources | keys and
-                                    any(key.startswith("key:") for key in resources | keys)):
+                            duration, keys = series([branch], stack, depth + 1)
+                            if resources & keys or (
+                                "text" in resources | keys
+                                and any(key.startswith("key:") for key in resources | keys)
+                            ):
                                 raise ValueError("Parallel steps share a key, text input or pointer.")
                             resources |= keys
                             length = None if length is None or duration is None else max(length, duration)
                 else:
                     if k in ("key", "down", "up"):
-                        resources = {"key:"+key.lower() for key in chord(a.key)}
+                        resources = {"key:" + key.lower() for key in chord(a.key)}
                     elif k == "text":
                         resources = {"text"}
                     elif k != "wait":
                         resources = {"pointer"}
                     if k in ("click", "key", "text"):
                         number = a.count * (len(a.text) if k == "text" else 1)
-                        length = a.duration or ((number-1)*a.interval + a.hold if number else None)
+                        length = a.duration or ((number - 1) * a.interval + a.hold if number else None)
                     elif k in ("move", "drag", "wait"):
                         length = a.duration
                 if k in ("up", "release", "press", "down"):
-                    token = ("button:"+a.button if k in ("press", "release") else next(iter(resources)))
+                    token = "button:" + a.button if k in ("press", "release") else next(iter(resources))
                     if k in ("up", "release"):
                         if token not in held and not standalone:
                             raise ValueError("Release needs a matching press in this block.")
@@ -230,8 +270,11 @@ def analyze(actions, library=None, inspect=None, *, standalone=False):
                         raise ValueError("Already held.")
                     else:
                         held.add(token)
-                elif held & resources or ("text" in resources and any(h.startswith("key:") for h in held)) or (
-                        "pointer" in resources and k != "move" and any(h.startswith("button:") for h in held)):
+                elif (
+                    held & resources
+                    or ("text" in resources and any(h.startswith("key:") for h in held))
+                    or ("pointer" in resources and k != "move" and any(h.startswith("button:") for h in held))
+                ):
                     raise ValueError("Release held inputs before reusing them.")
                 used |= resources
                 total = None if total is None or length is None else total + a.delay + length
@@ -247,8 +290,16 @@ def analyze(actions, library=None, inspect=None, *, standalone=False):
 
 
 def example():
-    return [Action("loop", count=10, children=[
-        Action("click", interval=2000, hold=100, duration=60000, count=0),
-        Action("move", x=400, y=300, path="Ease", duration=500),
-        Action("text", text="abc", count=5, interval=100),
-        Action("wait", duration=5000), Action("key", key="space", hold=3000)])]
+    return [
+        Action(
+            "loop",
+            count=10,
+            children=[
+                Action("click", interval=2000, hold=100, duration=60000, count=0),
+                Action("move", x=400, y=300, path="Ease", duration=500),
+                Action("text", text="abc", count=5, interval=100),
+                Action("wait", duration=5000),
+                Action("key", key="space", hold=3000),
+            ],
+        )
+    ]

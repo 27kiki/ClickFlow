@@ -1,5 +1,7 @@
 """Translate public GDK names without touching the clipboard or changing keymaps."""
+
 import gi
+
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk
 from .model import chord

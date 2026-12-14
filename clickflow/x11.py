@@ -1,8 +1,10 @@
 """XTEST injection and passive keyboard grabs on separate X connections."""
+
 import os
 from itertools import combinations
 
 import gi
+
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GLib
 from Xlib import X, XK, display, error
@@ -11,15 +13,32 @@ from .keys import character_symbol, check_keys, symbol
 from .model import analyze, chord
 
 MODS = ("Ctrl", "Alt", "Shift", "Super")
-MOD_KEYS = {"Control_L", "Control_R", "Shift_L", "Shift_R", "Super_L", "Super_R",
-            "Alt_L", "Alt_R", "Meta_L", "Meta_R", "ISO_Level3_Shift", "Caps_Lock",
-            "Num_Lock", "Scroll_Lock", "Mode_switch"}
+MOD_KEYS = {
+    "Control_L",
+    "Control_R",
+    "Shift_L",
+    "Shift_R",
+    "Super_L",
+    "Super_R",
+    "Alt_L",
+    "Alt_R",
+    "Meta_L",
+    "Meta_R",
+    "ISO_Level3_Shift",
+    "Caps_Lock",
+    "Num_Lock",
+    "Scroll_Lock",
+    "Mode_switch",
+}
 
 
 def session_type(gdk_display):
     session = os.environ.get("XDG_SESSION_TYPE", "").lower()
-    if ("Wayland" in type(gdk_display).__name__ or session == "wayland"
-            or (session != "x11" and os.environ.get("WAYLAND_DISPLAY"))):
+    if (
+        "Wayland" in type(gdk_display).__name__
+        or session == "wayland"
+        or (session != "x11" and os.environ.get("WAYLAND_DISPLAY"))
+    ):
         return "Wayland"
     return "X11" if "X11" in type(gdk_display).__name__ else "Unsupported"
 
@@ -48,8 +67,12 @@ def record_shortcut(event):
     name = Gdk.keyval_name(base)
     if not name or name in MOD_KEYS:
         return None
-    masks = (Gdk.ModifierType.CONTROL_MASK, Gdk.ModifierType.MOD1_MASK,
-             Gdk.ModifierType.SHIFT_MASK, Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.MOD4_MASK)
+    masks = (
+        Gdk.ModifierType.CONTROL_MASK,
+        Gdk.ModifierType.MOD1_MASK,
+        Gdk.ModifierType.SHIFT_MASK,
+        Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.MOD4_MASK,
+    )
     return "+".join([mod for mod, mask in zip(MODS, masks) if event.state & mask] + [name])
 
 
@@ -88,7 +111,7 @@ class XPointer:
 
     def check(self, a):
         check_keys(a, self.code, self.character)
-        for x, y in ([(a.x, a.y)] if a.kind in ("drag", "move") else a.points):
+        for x, y in [(a.x, a.y)] if a.kind in ("drag", "move") else a.points:
             screen = self.conn.screen()
             if x >= min(32768, screen.width_in_pixels) or y >= min(32768, screen.height_in_pixels):
                 raise ValueError(f"Point {x},{y} is outside the X11 screen.")
@@ -147,8 +170,9 @@ class XHotkeys:
         self.grab_key = None
         self.held = set()
         self.released = {}
-        self.io = GLib.io_add_watch(self.conn.fileno(), GLib.PRIORITY_HIGH,
-                                    GLib.IO_IN | GLib.IO_ERR | GLib.IO_HUP, self._io)
+        self.io = GLib.io_add_watch(
+            self.conn.fileno(), GLib.PRIORITY_HIGH, GLib.IO_IN | GLib.IO_ERR | GLib.IO_HUP, self._io
+        )
 
     def _modifier_masks(self):
         mapping = self.conn.get_modifier_mapping()
@@ -169,21 +193,25 @@ class XHotkeys:
     def reserve_stop(self, actions, library, standalone=False):
         """Keep stop reachable while the job itself changes the X modifier mask."""
         modifiers = set()
-        reserved = {code for code,mask in self.bindings if mask==0}
-        aliases = {"Control":"Ctrl","Alt":"Alt","Shift":"Shift","Super":"Super","Meta":"Alt"}
+        reserved = {code for code, mask in self.bindings if mask == 0}
+        aliases = {"Control": "Ctrl", "Alt": "Alt", "Shift": "Shift", "Super": "Super", "Meta": "Alt"}
+
         def inspect(a):
-            if a.kind=="text":
+            if a.kind == "text":
                 modifiers.add("Shift")
-            if a.kind in ("key","down"):
+            if a.kind in ("key", "down"):
                 for key in chord(a.key):
                     if self.conn.keysym_to_keycode(symbol(key)) in reserved:
-                        raise ValueError(f"{key} is a global shortcut. Choose another key or change the shortcut.")
+                        raise ValueError(
+                            f"{key} is a global shortcut. Choose another key or change the shortcut."
+                        )
                     prefix = key.split("_")[0]
                     if prefix in aliases:
                         modifiers.add(aliases[prefix])
-        analyze(actions,library,inspect,standalone=standalone)
+
+        analyze(actions, library, inspect, standalone=standalone)
         if modifiers:
-            self.bind(*self.names[:3],held_mods=tuple(sorted(modifiers)))
+            self.bind(*self.names[:3], held_mods=tuple(sorted(modifiers)))
 
     def restore_stop(self):
         if self.names and self.names[3]:
@@ -204,7 +232,7 @@ class XHotkeys:
             if action == "toggle":
                 toggle_code = code
             locks_and_mods = set(variants)
-            if action=="emergency":
+            if action == "emergency":
                 for mod in held_mods:
                     if mod in masks:
                         locks_and_mods |= {locks | masks[mod] for locks in locks_and_mods}
@@ -274,12 +302,12 @@ class XHotkeys:
                     self.held.discard(event.detail)
                     self.released[event.detail] = event.time
                 elif event.type == X.KeyPress:
-                    repeat = (event.detail in self.held or self.released.pop(event.detail, None) == event.time)
+                    repeat = event.detail in self.held or self.released.pop(event.detail, None) == event.time
                     if self.release_id and event.detail == self.toggle_code and repeat:
                         GLib.source_remove(self.release_id)
                         self.release_id = 0
                     self.held.add(event.detail)
-                    action = self.bindings.get((event.detail, event.state & 0xff))
+                    action = self.bindings.get((event.detail, event.state & 0xFF))
                     if action and self.grab_key is None:
                         self.grab_key = event.detail
                     # Stop is idempotent and must work even after a missed release.
