@@ -6,42 +6,37 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gtk
 
-LIGHT = dict(bg="#f3f6f3", panel="#ffffff", ink="#192f2c", mute="#506961",
-             line="#d3ded8", field="#f6f8f6", selected="#daf3e5", accent="#225d47",
-             primary="#215e49", hover="#1b503d", white="#ffffff", error="#933e2c")
-DARK = dict(bg="#151e1c", panel="#1d2a26", ink="#e1eee6", mute="#b0c6b9",
-            line="#394a43", field="#24332d", selected="#254a39", accent="#abebc4",
-            primary="#9ce2b5", hover="#b3f0c9", white="#102c1e", error="#ffbbae")
 CSS = """
-.cf, .cf headerbar {{ color: {ink}; background: {bg}; }}
+.cf, .cf headerbar {{ font-family: "{font}"; font-size: {size}pt; color: {ink}; background: {bg}; }}
 .cf headerbar {{ border: none; border-bottom: 1px solid {line}; box-shadow: none; min-height: 42px; }}
-.cf .brand {{ font-size: 17px; font-weight: 700; }}
+.cf .trace {{ color: {primary}; }}
+.cf .brand {{ font-size: 1.22em; font-weight: 700; }}
 .cf label {{ color: {ink}; }}
-.cf .sub {{ color: {mute}; font-size: 12px; }}
-.cf .heading {{ font-weight: bold; font-size: 17px; }}
-.cf .label {{ font-weight: bold; font-size: 13px; }}
-.cf .panel {{ background: {panel}; border: 1px solid {line}; border-radius: 14px; }}
-.cf .hero {{ background: #183b33; border: 1px solid #214b3d; border-radius: 14px; }}
-.cf .hero .heading {{ color: #f3faf5; }}
-.cf .hero .metric {{ color: #f2f9ee; font-size: 27px; font-weight: 600; font-feature-settings: "tnum"; }}
-.cf .hero .caption {{ color: #b3d2be; font-size: 12px; }}
-.cf .hero .badge {{ color: #d7ebdf; background: #2d5145; border-radius: 14px; padding: 3px 10px; font-size: 12px; font-weight: bold; }}
-.cf .hero .running {{ color: #123e2a; background: #a2eeb9; }}
-.cf .hero .rule {{ background: #416151; }}
+.cf .sub {{ color: {mute}; font-size: 0.91em; }}
+.cf .heading {{ font-weight: bold; font-size: 1.22em; }}
+.cf .label {{ font-weight: bold; font-size: 1em; }}
+.cf .panel {{ background: {panel}; border: 1px solid {line}; border-radius: {radius}px; }}
+.cf .hero {{ background: {panel}; border: 1px solid {line}; border-radius: {radius}px; }}
+.cf .hero .heading {{ color: {ink}; }}
+.cf .hero .metric {{ color: {ink}; font-size: 1.7em; font-weight: 600; font-feature-settings: "tnum"; }}
+.cf .hero .caption {{ color: {mute}; font-size: 0.91em; }}
+.cf .hero .badge {{ color: {accent}; background: {selected}; border-radius: {radius}px; padding: 3px 10px; font-size: 0.91em; font-weight: bold; }}
+.cf .hero .running {{ color: {white}; background: {accent}; }}
+.cf .hero .rule {{ background: {line}; }}
 .cf .rule {{ background: {line}; min-height: 1px; }}
-.cf .hero button {{ color: #d4e9db; background: transparent; border-color: #466957; min-height: 20px; padding: 3px 9px; font-size: 12px; }}
-.cf .hero button label {{ color: #d4e9db; }}
-.cf .hero button:hover {{ background: #305643; }}
-.cf button, .cf entry, .cf combobox button {{ color: {ink}; background: {panel}; border: 1px solid {line}; border-radius: 8px; box-shadow: none; text-shadow: none; min-height: 26px; padding: 4px 10px; }}
+.cf .hero button {{ color: {mute}; background: transparent; border-color: {line}; min-height: 20px; padding: 3px 9px; font-size: 0.91em; }}
+.cf .hero button label {{ color: {mute}; }}
+.cf .hero button:hover {{ background: {selected}; }}
+.cf button, .cf entry, .cf combobox button {{ color: {ink}; background: {panel}; border: 1px solid {line}; border-radius: 8px; box-shadow: none; text-shadow: none; min-height: 26px; padding: {density}px 10px; }}
 .cf button:hover {{ background: {field}; border-color: {mute}; }}
 .cf button:focus, .cf entry:focus {{ border-color: {accent}; }}
 .cf button.selected {{ background: {selected}; border-color: {accent}; color: {accent}; }}
 .cf button.selected label {{ color: {accent}; font-weight: bold; }}
 .cf button:disabled, .cf button:disabled label {{ color: {mute}; }}
-.cf entry {{ background: {field}; font-size: 15px; min-width: 26px; }}
+.cf entry {{ background: {field}; font-size: 1.08em; min-width: 26px; }}
 .cf entry.invalid {{ border-color: {error}; }}
-.cf .error {{ color: {error}; font-size: 12px; }}
-.cf .mini button {{ min-height: 18px; padding: 3px 10px; font-size: 12px; }}
+.cf .error {{ color: {error}; font-size: 0.91em; }}
+.cf .mini button {{ min-height: 18px; padding: 3px 10px; font-size: 0.91em; }}
 .cf .footer {{ background: {panel}; border-top: 1px solid {line}; }}
 .cf .start {{ background: {primary}; color: {white}; border-color: {primary}; font-weight: bold; }}
 .cf .start label {{ color: {white}; }}
@@ -53,7 +48,22 @@ CSS = """
 .cf .stop.live label {{ color: #823628; }}
 .cf .stop:disabled {{ background: {field}; }}
 .cf .footerbutton {{ min-height: 33px; }}
-.cf .shortcut {{ font-family: monospace; font-size: 12px; background: {field}; border: 1px solid {line}; border-radius: 5px; padding: 2px 6px; }}
+.cf .shortcut {{ font-family: monospace; font-size: 0.91em; background: {field}; border: 1px solid {line}; border-radius: 5px; padding: 2px 6px; }}
+.cf .rail {{ background: {panel}; border-right: 1px solid {line}; }}
+.cf .rail button {{ background: transparent; border-color: transparent; padding: 10px 12px; color: {mute}; }}
+.cf .rail button label {{ color: {mute}; }}
+.cf .rail button:hover {{ background: {field}; }}
+.cf .rail button.selected {{ background: {selected}; color: {primary}; }}
+.cf .rail button.selected label {{ color: {primary}; }}
+.cf .rail .sub {{ font-size: 0.84em; font-weight: bold; }}
+.cf .title {{ font-size: 1.55em; font-weight: bold; }}
+.cf .hero .recording {{ color: #ffffff; background: #ad243f; }}
+.cf .capture {{ background: {field}; border: 2px dashed {line}; border-radius: {radius}px; }}
+.cf .armed {{ border-color: {error}; }}
+.cf textview text, .cf treeview {{ color: {ink}; background: {field}; }}
+.cf treeview:selected, .cf textview text selection {{ color: {white}; background: {primary}; }}
+.cf button {{ transition: background-color 120ms ease-out; }}
+.cf button:focus, .cf entry:focus, .cf .rail button:focus, .cf switch:focus {{ outline: 2px solid {primary}; outline-offset: -2px; }}
 .cf .flat {{ min-width: 22px; padding: 4px; }}
 """
 
@@ -172,14 +182,15 @@ class Trace(Gtk.DrawingArea):
         vals = self.values[-48:]
         vals = [0] * (48 - len(vals)) + vals
         peak = max(1, *vals)
-        cr.set_source_rgb(.28, .40, .34)
+        color = self.get_style_context().get_color(self.get_state_flags())
+        cr.set_source_rgba(color.red,color.green,color.blue,.18)
         cr.set_line_width(1)
         for i in (0, 1, 2):
             y = 3 + (h - 6) * i / 2
             cr.move_to(0, y)
             cr.line_to(w, y)
         cr.stroke()
-        cr.set_source_rgb(.58, .87, .67)
+        Gdk.cairo_set_source_rgba(cr,color)
         cr.set_line_width(1.6)
         for i, value in enumerate(vals):
             x, y = 2 + (w - 5) * i / 47, h - 3 - (h - 6) * value / peak

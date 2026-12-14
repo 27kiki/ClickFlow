@@ -48,7 +48,7 @@ def main():
         print("Usage: clickflow [--toggle | --stop | --version]\nOpen ClickFlow, toggle an existing session, or stop clicking.")
         return 0
     if args == ["--version"]:
-        print("ClickFlow 1.0.0")
+        print("ClickFlow 6.3.0")
         return 0
     if args not in ([], ["--toggle"], ["--stop"]):
         print("Unknown arguments. Use clickflow --help.", file=sys.stderr)

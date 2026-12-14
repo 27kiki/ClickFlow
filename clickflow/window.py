@@ -8,9 +8,17 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 from .core import Engine, Store, click_count, cps_text, from_cps, from_parts, interval_parts
-from .design import (CSS, DARK, LIGHT, MouseGlyph, Trace, add, app_icon, box, button, icon,
+from .design import (CSS, MouseGlyph, Trace, add, app_icon, box, button, icon,
                      label, pad, rule, style)
 from .portal import Portals
+from .forms import Parameters, TimeField, choices, field as form_field, row as form_row, tool, hint, card, read_points, format_points
+from .model import Action, KINDS, analyze, positions
+from .themes import Theme, THEMES, PALETTES
+from .library import Library
+from .recorder import Recorder
+from .storage import read, unpack
+from .preferences import Preferences
+from .routines import Routines
 from .x11 import XHotkeys, XPointer, record_shortcut, session_type
 
 
@@ -31,12 +39,34 @@ def wrap_label(cls):
     return widget
 
 
-class Window(Gtk.ApplicationWindow):
+class Window(Gtk.ApplicationWindow, Preferences, Routines):
     def __init__(self, app):
         super().__init__(application=app, title="ClickFlow")
         self.store = Store()
         self.cfg, warning = self.store.load()
         self.engine = Engine()
+        self.recorder = Recorder()
+        self.libpath = self.store.path.with_name("library.json")
+        self.history_path = self.store.path.with_name("history.json")
+        self.library_blocked = self.held_run = self.pending_finish = False
+        self.history = []
+        self.section = "Autoclicker"
+        self.key_error = ""
+        self.before = (0,0,0)
+        try:
+            self.library = Library.load(self.libpath,self.cfg)
+        except (ValueError,TypeError,OSError) as exc:
+            self.library = Library()
+            self.library_blocked = True
+            warning += f" Library unavailable. Restore a backup. {exc}"
+        try:
+            if self.history_path.exists():
+                items = unpack(read(self.history_path,1024*1024),"history").get("runs")
+                if not isinstance(items,list) or not all(isinstance(v,str) for v in items):
+                    raise ValueError("Invalid history.")
+                self.history = items[:100]
+        except (ValueError,OSError) as exc:
+            warning += f" Could not load history. {exc}"
         self.hotkeys = self.portal = self.tray = self.indicator = None
         self.bound = self.dead = self.editing = False
         self.validation = self.notice = ""
@@ -44,7 +74,7 @@ class Window(Gtk.ApplicationWindow):
         self.indicator_icons = None
         self.initializing = True
         self.session = session_type(Gdk.Display.get_default())
-        self.set_default_size(656, 650)
+        self.set_default_size(920, 820)
         self.set_size_request(390, 380)
         self.set_icon(app_icon(64))
         style(self, "cf")
@@ -68,6 +98,9 @@ class Window(Gtk.ApplicationWindow):
         self.show_all()
         self.load_controls()
         self.initializing = False
+        self.navigate("Autoclicker")
+        self.apply_layout()
+        self.connect("key-press-event",self.key_press)
         self.setup_backend()
         self.setup_tray()
         self.connect("delete-event", self.on_delete)
@@ -85,8 +118,78 @@ class Window(Gtk.ApplicationWindow):
             preference = self.desktop.get_string("color-scheme")
             if preference in ("prefer-dark", "prefer-light"):
                 system_dark = preference == "prefer-dark"
-        self.dark = name == "Dark" or (name == "System" and system_dark)
-        self.css.load_from_data(CSS.format(**(DARK if self.dark else LIGHT)).encode())
+        if name=="System":
+            name = "Dark" if system_dark else "Light"
+        self.paint(Theme.parse(self.cfg.custom) if name=="Custom" else PALETTES[name])
+
+    def paint(self,theme):
+        self.dark = theme.dark
+        self.current_theme = theme
+        self.css.load_from_data(CSS.format(**theme.colors()).encode())
+
+    def apply_layout(self):
+        self.set_keep_above(self.cfg.above and self.session=="X11")
+        compact = self.cfg.compact
+        self.metrics_area.set_visible(not compact)
+        self.monitor_rule.set_visible(not compact)
+        for text in self.rail_text:
+            text.set_visible(not compact)
+        if compact:
+            self.resize(590,590)
+        elif self.get_size().width<700:
+            self.resize(920,820)
+
+    def key_press(self,widget,event):
+        if event.keyval==Gdk.KEY_Escape and self.engine.stats().active:
+            self.action("emergency")
+            return True
+        if not self.recorder.active and event.state & Gdk.ModifierType.CONTROL_MASK:
+            n = event.keyval-Gdk.KEY_1
+            if 0<=n<len(self.navigation):
+                self.navigate(list(self.navigation)[n])
+                return True
+        return False
+
+    def navigate(self,name):
+        if self.recorder.active and name!="Recorder":
+            self.pause_recording()
+            self.message("Stop or discard the paused recording to switch sections.")
+            return
+        self.section = name
+        self.stack.set_visible_child_name(name)
+        for page,b in self.navigation.items():
+            style(b,"selected",page==name)
+        self.title_text.set_text(name)
+        self.update()
+
+    def build_rail(self,layout):
+        rail = add(layout,style(box(True),"rail"))
+        menu = add(rail,pad(box(True,5),10,18),True)
+        self.navigation,self.rail_text = {},[]
+        for name,glyph in [("Autoclicker","input-mouse-symbolic"),("Keyboard","input-keyboard-symbolic"),
+                           ("Routines","view-list-symbolic"),("Recorder","media-record-symbolic"),
+                           ("Statistics","utilities-system-monitor-symbolic"),("Settings","preferences-system-symbolic")]:
+            if name in ("Autoclicker","Recorder"):
+                self.rail_text.append(add(menu,pad(label("AUTOMATE" if name=="Autoclicker" else "TOOLS","sub"),10,7)))
+            b = add(menu,button(name,glyph))
+            self.navigation[name] = b
+            b.get_child().set_halign(Gtk.Align.START)
+            b.get_child().set_spacing(12)
+            self.rail_text.append(b.get_child().get_children()[-1])
+            b.set_tooltip_text(f"{name}   Ctrl+{len(self.navigation)}")
+            b.connect("clicked",lambda _,n=name:self.navigate(n))
+        add(menu,box(),True)
+        self.rail_text.append(add(menu,pad(label("ClickFlow  6.3","sub"),10,5)))
+        self.pages = {}
+        self.stack = Gtk.Stack(homogeneous=False,transition_type=Gtk.StackTransitionType.CROSSFADE,
+                               transition_duration=145)
+        for name in self.navigation:
+            sc = Gtk.ScrolledWindow()
+            sc.set_policy(Gtk.PolicyType.AUTOMATIC,Gtk.PolicyType.AUTOMATIC)
+            page = pad(box(True,13),20,10)
+            sc.add(page)
+            self.stack.add_named(sc,name)
+            self.pages[name] = page
 
     def build(self):
         header = Gtk.HeaderBar(show_close_button=True)
@@ -102,27 +205,23 @@ class Window(Gtk.ApplicationWindow):
         header.pack_end(self.prefs)
         self.set_titlebar(header)
 
-        shell = box(True)
-        self.add(shell)
-        scroll = Gtk.ScrolledWindow()
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        add(shell, scroll, True)
-        body = pad(box(True, 14), 20, 16)
-        scroll.add(body)
-        hero = style(box(True), "hero")
-        add(body, hero)
-        monitor = pad(box(True, 12), 18, 14)
-        add(hero, monitor)
-        top = box(gap=9)
-        add(monitor, top)
-        add(top, label("Session monitor", "heading"))
+        layout = box()
+        self.add(layout)
+        self.build_rail(layout)
+        shell = add(layout,box(True),True)
+        self.hero = style(box(True),"hero")
+        add(shell,pad(self.hero,20,10))
+        monitor = pad(box(True,8),17,11)
+        add(self.hero,monitor)
+        top = add(monitor,box(gap=10))
+        self.title_text = add(top,label("Autoclicker","title"))
         self.badge = add(top, label("●  Idle", "badge"))
         self.reset = button("Reset", "edit-clear-symbolic")
         self.reset.set_tooltip_text("Reset total clicks, elapsed time and measured rate")
         self.reset.connect("clicked", self.reset_stats)
         top.pack_end(self.reset, False, False, 0)
-        add(monitor, rule())
-        metrics = box(gap=12)
+        self.monitor_rule = add(monitor, rule())
+        self.metrics_area = metrics = box(gap=12)
         metrics.set_homogeneous(True)
         add(monitor, metrics)
         self.metrics = []
@@ -132,17 +231,19 @@ class Window(Gtk.ApplicationWindow):
             row = add(col, box(gap=8))
             self.metrics.append(add(row, label("0", "metric")))
             if name == "Measured CPS":
-                self.trace = Trace()
+                self.trace = style(Trace(),"trace")
                 add(row, self.trace, True)
 
+        add(shell,self.stack,True)
+        body = self.pages["Autoclicker"]
         panel = style(box(True), "panel")
         add(body, panel)
         self.controls = pad(box(True, 11), 18, 14)
         add(panel, self.controls)
         add(self.controls, label("Click settings", "heading"))
         add(self.controls, label("Mouse button", "label"))
-        choices = add(self.controls, box(gap=7))
-        choices.set_homogeneous(True)
+        picks = add(self.controls, box(gap=7))
+        picks.set_homogeneous(True)
         self.buttons = {}
         for name in ("Left", "Middle", "Right"):
             pick = Gtk.ToggleButton()
@@ -153,7 +254,7 @@ class Window(Gtk.ApplicationWindow):
             pick.add(inner)
             pick.get_accessible().set_name(name + " mouse button")
             pick.connect("clicked", self.choose_button, name)
-            self.buttons[name] = add(choices, pick, True)
+            self.buttons[name] = add(picks, pick, True)
         add(self.controls, rule())
         timing = add(self.controls, box(gap=6))
         add(timing, label("Click timing", "label"))
@@ -172,14 +273,14 @@ class Window(Gtk.ApplicationWindow):
         self.parts = []
         for name in ("Hours", "Minutes", "Seconds", "Milliseconds"):
             area = add(fields, box(True, 3), True)
-            field = entry(name, 3, 8)
+            field = entry(name, 3, 19)
             field.connect("changed", self.input_changed)
             add(area, field)
             add(area, label(name, "sub"))
             self.parts.append(field)
         self.timing_stack.add_named(fields, "Interval")
         cps_area = box(True, 3)
-        self.rate = entry("Clicks per second", 14, 32, False)
+        self.rate = entry("Clicks per second", 14, 48, False)
         self.rate.connect("changed", self.input_changed)
         self.rate.connect("focus-out-event", self.normalize_rate)
         add(cps_area, self.rate)
@@ -190,19 +291,39 @@ class Window(Gtk.ApplicationWindow):
         repeat = add(self.controls, box(gap=8))
         add(repeat, label("Repeat", "label"))
         self.repeat = Gtk.ComboBoxText()
-        for item in ("Until stopped", "Click count"):
+        for item in ("Until stopped", "Click count","Timed"):
             self.repeat.append_text(item)
         self.repeat.get_accessible().set_name("Repeat mode")
         self.repeat.connect("changed", self.repeat_changed)
-        self.limit = entry("Number of clicks", 7, 10)
+        self.limit = entry("Number of clicks", 7, 19)
         self.limit.connect("changed", self.input_changed)
         repeat.pack_end(self.limit, False, False, 0)
         repeat.pack_end(self.repeat, False, False, 0)
-        self.banner = wrap_label("error")
-        add(body, self.banner)
-        self.platform_button = button("Enable pointer access")
-        self.platform_button.connect("clicked", lambda *_: self.portal and self.portal.enable_pointer())
-        add(body, self.platform_button)
+        self.duration = form_row(self.controls,"Run for",TimeField("Run for",self.cfg.duration,self.input_changed))
+        self.more = add(self.controls,Gtk.Expander(label="Hold, delay and positions"))
+        extras = pad(box(True,9),4,8)
+        self.more.add(extras)
+        self.hold = form_row(extras,"Hold per click",TimeField("Hold",self.cfg.hold,self.input_changed))
+        self.delay = form_row(extras,"Starting delay",TimeField("Starting delay",self.cfg.delay,self.input_changed))
+        self.trigger = form_row(extras,"Shortcut mode",choices("Shortcut mode",["Toggle","Hold to run"]))
+        self.trigger.connect("changed",self.input_changed)
+        self.positioned = form_row(extras,"Click saved positions",Gtk.Switch())
+        self.positioned.connect("notify::active",self.input_changed)
+        self.points = form_row(extras,"Sequence",form_field("x,y; x,y",width=24))
+        self.points.connect("changed",self.input_changed)
+        add(extras,hint("Cycle through x,y pairs such as 120,80; 240,90. Switch off to follow the live cursor."))
+        if self.session!="X11":
+            add(extras,hint("Saved coordinates and absolute travel require X11."))
+        self.keyboard_page(self.pages["Keyboard"])
+        self.routines_page(self.pages["Routines"])
+        self.recorder_page(self.pages["Recorder"])
+        self.stats_page(self.pages["Statistics"])
+        self.settings_page(self.pages["Settings"])
+        self.banner = add(shell,pad(wrap_label("error"),20,5))
+        self.platform_button = button("Request desktop input permission")
+        self.platform_button.connect("clicked",lambda *_:self.portal and self.portal.enable_pointer(keyboard=True))
+        add(shell,self.platform_button)
+        self.run_info = add(shell,pad(hint("","label"),20,5))
 
         footer = style(box(True), "footer")
         add(shell, footer)
@@ -224,13 +345,57 @@ class Window(Gtk.ApplicationWindow):
         add(shortcuts, label("Emergency stop", "sub"))
         shortcuts.pack_end(label(self.session, "sub"), False, False, 0)
 
+    def keyboard_page(self,page):
+        keys = card(page,"Keyboard automation")
+        self.key_mode = form_row(keys,"Action",choices("Keyboard action",["Key or chord","Type text"]))
+        self.key_area = add(keys,box(True))
+        self.key_mode.connect("changed",self.key_mode_changed)
+        self.load_keyboard()
+        add(keys,hint("Choose a starting delay to focus the target. Global shortcuts work while ClickFlow is in the background."))
+
+    def load_keyboard(self):
+        self.loading_keys = True
+        action = Action.parse(self.cfg.keyboard)
+        self.key_mode.set_active(int(action.kind=="text"))
+        self.make_keyboard(action)
+        self.loading_keys = False
+
+    def make_keyboard(self,action):
+        for widget in self.key_area.get_children():
+            widget.destroy()
+        self.keyboard_form = add(self.key_area,Parameters(action,changed=self.key_changed))
+        self.keyboard_form.show_all()
+        self.key_changed()
+
+    def key_mode_changed(self,*_):
+        if not getattr(self,"loading_keys",False):
+            self.make_keyboard(Action("text",delay=1500) if self.key_mode.get_active() else Action("key",count=0,delay=1500))
+
+    def key_changed(self):
+        try:
+            a = self.keyboard_form.read()
+            self.key_error = ""
+            # Quick text lives only in memory unless explicitly saved as a profile.
+            if a.kind=="key" and not self.initializing:
+                self.cfg.keyboard = a.data()
+                self.save_later()
+        except ValueError as exc:
+            self.key_error = str(exc)
+        self.update()
+
     def load_controls(self):
         self.editing = True
         for field, val in zip(self.parts, interval_parts(self.cfg.interval)):
             field.set_text(str(val))
         self.rate.set_text(cps_text(self.cfg.interval))
         self.limit.set_text(str(self.cfg.limit))
-        self.repeat.set_active(int(self.cfg.limited))
+        self.repeat.set_active(2 if self.cfg.duration else int(self.cfg.limited))
+        for w in ("hold","duration","delay"):
+            getattr(self,w).set(getattr(self.cfg,w))
+        self.trigger.set_active(int(self.cfg.hold_mode))
+        self.positioned.set_active(self.cfg.positioned)
+        self.points.set_text(format_points(self.cfg.points))
+        self.more.set_expanded(bool(self.cfg.hold or self.cfg.delay or self.cfg.positioned or self.cfg.hold_mode))
         for name, w in self.buttons.items():
             w.set_active(name == self.cfg.button)
             style(w, "selected", w.get_active())
@@ -257,7 +422,13 @@ class Window(Gtk.ApplicationWindow):
         if self.editing:
             return
         self.cfg.input_mode = name
-        self.load_controls()
+        self.editing = True
+        for key,w in self.modes.items():
+            w.set_active(key==name)
+            style(w,"selected",key==name)
+        self.timing_stack.set_visible_child_name(name)
+        self.editing = False
+        self.input_changed()
 
     def repeat_changed(self, *_):
         if not self.editing:
@@ -294,6 +465,25 @@ class Window(Gtk.ApplicationWindow):
         except ValueError as exc:
             self.validation = self.validation or str(exc)
             style(self.limit, "invalid")
+        timed = self.repeat.get_active()==2
+        self.duration.get_parent().set_visible(timed)
+        try:
+            self.cfg.hold_mode = self.trigger.get_active()==1
+            self.cfg.hold = self.hold.get()
+            self.cfg.delay = self.delay.get()
+            self.cfg.duration = self.duration.get() if timed else 0
+            if timed and not self.cfg.duration:
+                raise ValueError("Enter a positive run time.")
+            self.cfg.positioned = self.positioned.get_active()
+            self.points.set_sensitive(self.cfg.positioned)
+            if self.cfg.positioned:
+                points = positions(read_points(self.points.get_text()))
+                if not points:
+                    raise ValueError("Add at least one x,y pair.")
+                self.cfg.points = points
+            self.cfg.mouse().check()
+        except ValueError as exc:
+            self.validation = self.validation or str(exc)
         self.editing = False
         if not self.validation and not self.initializing:
             self.save_later()
@@ -324,7 +514,7 @@ class Window(Gtk.ApplicationWindow):
     def setup_backend(self):
         if self.session == "Wayland":
             try:
-                self.portal = Portals(self.action, self.portal_update, self.engine.stop)
+                self.portal = Portals(self.action, self.portal_update, self.engine.stop,self.trigger_released)
             except GLib.Error as exc:
                 self.message(exc.message)
             return
@@ -332,10 +522,10 @@ class Window(Gtk.ApplicationWindow):
             self.message("Open ClickFlow in an X11 or Wayland desktop session.")
             return
         try:
-            self.hotkeys = XHotkeys(self.action, self.backend_failed)
+            self.hotkeys = XHotkeys(self.action, self.backend_failed,self.trigger_released)
             if not self.hotkeys.conn.has_extension("XTEST"):
                 raise RuntimeError("This X server does not provide XTEST.")
-            self.hotkeys.bind(self.cfg.toggle, self.cfg.emergency)
+            self.bind_keys(self.cfg,self.library)
             self.bound = True
         except Exception as exc:
             self.backend_failed(str(exc))
@@ -355,30 +545,74 @@ class Window(Gtk.ApplicationWindow):
     def start_run(self):
         if not self.start_btn.get_sensitive() or self.dead:
             return
+        self.guard(self.start_section)
+
+    def start_section(self):
+        if self.section=="Keyboard":
+            steps = [self.keyboard_form.read()]
+        elif self.section=="Routines":
+            self.sync_tree()
+            steps = self.editor.steps
+        elif self.section=="Autoclicker":
+            steps = [self.cfg.mouse()]
+        else:
+            return
+        self.launch_steps(steps)
+
+    def launch_steps(self,steps,standalone=False):
+        if (self.dead or self.recorder.active or self.pending_finish or not
+                (self.portal.access if self.portal else self.bound)):
+            raise ValueError("Stop recording or check desktop input access first.")
         self.notice = ""
-        pointer = self.portal.open_pointer if self.portal else XPointer
-        if self.engine.start(self.cfg, pointer, lambda: GLib.idle_add(self.finished)):
+        backend = self.portal.open_pointer if self.portal else XPointer
+        s = self.engine.stats()
+        self.before = (s.total,s.keys,s.inputs)
+        if self.engine.play(steps,self.library.actions,backend,lambda:GLib.idle_add(self.finished),standalone=standalone):
+            self.pending_finish = True
+            if self.cfg.sound:
+                self.get_display().beep()
             self.update()
             if not self.tick_id:
-                self.tick_id = GLib.timeout_add(250, self.tick)
+                self.tick_id = GLib.timeout_add(250,self.tick)
 
     def finished(self):
+        self.pending_finish = self.held_run = False
         if not self.dead:
-            if self.engine.stats().error:
-                self.notice = self.engine.stats().error
+            s = self.engine.stats()
+            self.guard(lambda:self.log_run(s))
+            if s.error:
+                self.notice = s.error
+            elif s.late:
+                self.notice = f"{s.late:,} intervals exceeded the timing tolerance. Try a slower rate."
+            if self.cfg.sound:
+                self.get_display().beep()
             self.update()
         return False
 
-    def action(self, name):
-        if name == "emergency" or self.engine.stats().active:
+    def trigger_released(self):
+        if self.held_run:
             self.engine.stop()
-        elif name == "toggle":
+            self.held_run = False
+
+    def action(self,name):
+        if name=="emergency" or self.engine.stats().active:
+            self.engine.stop()
+            if self.recorder.active:
+                self.record_action("Stop")
+        elif self.recorder.active or getattr(self,"pref_open",False) or any(
+                w.get_visible() and w.get_modal() for w in Gtk.Window.list_toplevels() if isinstance(w,Gtk.Dialog)):
+            return
+        elif name=="toggle":
             self.start_run()
+            self.held_run = self.cfg.hold_mode and self.section=="Autoclicker" and self.pending_finish
+        elif name.startswith("run:") and name[4:] in self.library.routines:
+            self.guard(lambda:self.launch_steps(self.library.routines[name[4:]].steps))
 
     def tick(self):
         stats = self.engine.stats()
         if stats.active:
             self.trace.values = (self.trace.values + [stats.cps])[-48:]
+            self.graph.values = (self.graph.values+[stats.cps+stats.kps])[-48:]
             if self.get_visible():
                 self.update()
             return True
@@ -389,6 +623,8 @@ class Window(Gtk.ApplicationWindow):
     def reset_stats(self, *_):
         self.engine.reset()
         self.trace.values.clear()
+        self.graph.values.clear()
+        self.before = (0,0,0)
         self.update()
 
     def update(self):
@@ -396,13 +632,37 @@ class Window(Gtk.ApplicationWindow):
             return
         s = self.engine.stats()
         ready = self.portal.access if self.portal else self.bound
-        self.start_btn.set_sensitive(bool(ready and not s.active and not self.validation and not getattr(self, "pref_open", False)))
-        self.stop_btn.set_sensitive(s.active)
-        style(self.stop_btn, "live", s.active)
-        self.controls.set_sensitive(not s.active)
-        self.prefs.set_sensitive(not s.active)
-        self.badge.set_text("●  Active" if s.active else "●  Idle")
-        style(self.badge, "running", s.active)
+        recording = self.recorder.active
+        issue = self.validation if self.section=="Autoclicker" else self.key_error if self.section=="Keyboard" else ""
+        playable = self.section in ("Autoclicker","Keyboard","Routines")
+        self.start_btn.set_sensitive(bool(ready and playable and not self.pending_finish and not recording and not issue
+                                         and not getattr(self,"pref_open",False)))
+        self.stop_btn.set_sensitive(s.active or recording)
+        style(self.stop_btn,"live",s.active or recording)
+        for name,page in self.pages.items():
+            if name!="Statistics":
+                page.set_sensitive(not s.active)
+        self.prefs.set_sensitive(not s.active and not recording)
+        state = ("Paused" if self.recorder.paused else "Recording") if recording else (
+                 "Running" if s.active else "Error" if issue or (s.error and self.notice==s.error) else "Idle")
+        self.badge.set_text("●  "+state)
+        style(self.badge,"running",s.active)
+        style(self.badge,"recording",recording)
+        left = "∞" if s.remaining is None else f"{s.remaining:,.1f} s left"
+        progress = (f"{KINDS.get(s.current,s.current)}    Step {s.step}/{s.steps}    "
+                    f"Iteration {s.iteration:,}    {s.runtime:.1f} s    {left}")
+        self.run_info.set_text(progress)
+        self.run_info.set_visible(s.active)
+        self.detail.set_text(f"{s.kps} keys/s    {s.keys:,} presses    {s.inputs:,} events    "
+                             f"Mean interval {s.mean:.2f} ms    Mean error {s.jitter:.2f} ms")
+        self.graph.queue_draw()
+        tray = "Tray connected" if self.tray_available() else "Tray unavailable"
+        platform = "X11 with XTEST" if self.bound else "Check X11 bindings"
+        if self.portal:
+            platform = "Wayland portal. Absolute paths and routine shortcuts are unavailable."
+        elif self.session!="X11":
+            platform = "Desktop input unavailable"
+        self.capabilities.set_text(platform+"    "+tray)
         seconds = int(s.elapsed)
         h, remain = divmod(seconds, 3600)
         m, sec = divmod(remain, 60)
@@ -422,10 +682,10 @@ class Window(Gtk.ApplicationWindow):
                 portal_hint = "Global keys are unassigned. Use Preferences or bind clickflow --stop in desktop settings."
             elif self.portal.pointer_supported and not self.portal.access:
                 portal_hint = "Allow pointer access to click in this Wayland session."
-        note = self.validation or self.notice or portal_hint
+        note = issue or self.notice or portal_hint
         self.banner.set_text(note)
         self.banner.set_visible(bool(note))
-        self.platform_button.set_visible(bool(self.portal and self.portal.pointer_supported and not self.portal.access))
+        self.platform_button.set_visible(bool(self.portal and self.portal.available and not self.portal.access))
         self.platform_button.set_sensitive(bool(self.portal and not self.portal.busy))
         if hasattr(self, "tray_start"):
             self.tray_start.set_sensitive(self.start_btn.get_sensitive())
@@ -528,6 +788,9 @@ class Window(Gtk.ApplicationWindow):
         if self.dead:
             return
         self.dead = True
+        self.recorder.discard()
+        if self.pending_tree:
+            GLib.source_remove(self.pending_tree)
         for obj, handler in self.theme_signals:
             obj.disconnect(handler)
         self.theme_signals.clear()
@@ -553,7 +816,7 @@ class Window(Gtk.ApplicationWindow):
             self.indicator_icons.cleanup()
 
     def preferences(self):
-        if self.engine.stats().active or getattr(self, "pref_open", False):
+        if self.engine.stats().active or self.recorder.active or getattr(self, "pref_open", False):
             return
         self.pref_open = True
         self.update()
@@ -594,7 +857,7 @@ class Window(Gtk.ApplicationWindow):
         add(content, rule())
         add(content, label("Appearance", "heading"))
         theme = Gtk.ComboBoxText()
-        for name in ("System", "Light", "Dark"):
+        for name in THEMES:
             theme.append(name, name if name != "System" else "Follow system theme")
         theme.set_active_id(draft.theme)
         theme.connect("changed", lambda w: self.apply_theme(w.get_active_id()))
@@ -617,9 +880,10 @@ class Window(Gtk.ApplicationWindow):
             try:
                 draft.validate()
                 if self.hotkeys:
-                    self.hotkeys.bind(draft.toggle, draft.emergency)
+                    self.bind_keys(draft,self.library)
                     self.bound = self.hotkeys.conn.has_extension("XTEST")
                 self.cfg = draft
+                self.theme_choice.set_active_id(draft.theme)
                 self.save_later()
                 if self.bound:
                     self.notice = ""
@@ -671,7 +935,7 @@ class Window(Gtk.ApplicationWindow):
                 seat.ungrab()
             capture.destroy()
             try:
-                self.hotkeys.bind(self.cfg.toggle, self.cfg.emergency)
+                self.bind_keys(self.cfg,self.library)
                 self.bound = self.hotkeys.conn.has_extension("XTEST")
             except ValueError as exc:
                 self.backend_failed(str(exc))
