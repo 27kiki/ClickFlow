@@ -1,4 +1,4 @@
-"""Configuration, precise conversions, and the interruptible click worker."""
+"""Versioned preferences and precise time conversions."""
 import os
 import re
 from dataclasses import asdict, dataclass, fields, field
@@ -6,7 +6,7 @@ from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP, localcontext
 from pathlib import Path
 
 from .model import BUTTONS, MAX_COUNT, MAX_MS, Action, integer, positions, chord
-from .engine import Engine, Stats
+from .engine import Engine as Engine, Stats as Stats
 from .themes import Theme, THEMES
 from .storage import read, write, unpack, document
 
@@ -33,6 +33,9 @@ def from_parts(values):
 
 
 def cps_text(ms):
+    if ms <= 3600000:
+        rate = (Decimal(1000) / ms).quantize(Decimal("1e-14"), rounding=ROUND_CEILING)
+        return format(rate,"f").rstrip("0").rstrip(".")
     with localcontext() as ctx:
         ctx.prec = 48
         rate = (Decimal(1000) / ms).quantize(Decimal("1e-36"), rounding=ROUND_CEILING)

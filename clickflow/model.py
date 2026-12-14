@@ -1,5 +1,5 @@
 """Portable, inert action documents. Validation always precedes playback."""
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field
 from decimal import Decimal
 import re
 

@@ -99,6 +99,8 @@ class Preferences:
         add(pane,hint("Backups include local settings, profiles and routine contents. Restoring a backup clears routine shortcuts."))
 
     def refresh_profiles(self):
+        if not hasattr(self,"profiles"):
+            return
         self.profiles.remove_all()
         for name in sorted(self.library.profiles):
             self.profiles.append(name,name[:35])
@@ -112,7 +114,8 @@ class Preferences:
         if name in new.profiles and not self.confirm("Replace this profile?"):
             return
         cfg = deepcopy(self.cfg)
-        cfg.keyboard = self.keyboard_form.read().data()
+        if hasattr(self,"keyboard_form"):
+            cfg.keyboard = self.keyboard_form.read().data()
         cfg.mouse().check()
         cfg.validate()
         new.profiles[name] = cfg
@@ -139,7 +142,8 @@ class Preferences:
         self.bind_keys(cfg,library)
         self.library,self.cfg = library,cfg
         self.load_controls()
-        self.load_keyboard()
+        if hasattr(self,"keyboard_form"):
+            self.load_keyboard()
         self.refresh_library()
         self.refresh_profiles()
         self.theme_choice.set_active_id(cfg.theme)

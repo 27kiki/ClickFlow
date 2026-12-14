@@ -12,7 +12,7 @@ from .design import (CSS, MouseGlyph, Trace, add, app_icon, box, button, icon,
                      label, pad, rule, style)
 from .portal import Portals
 from .forms import Parameters, TimeField, choices, field as form_field, row as form_row, tool, hint, card, read_points, format_points
-from .model import Action, KINDS, analyze, positions
+from .model import Action, KINDS, positions
 from .themes import Theme, THEMES, PALETTES
 from .library import Library
 from .recorder import Recorder
@@ -74,7 +74,7 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
         self.indicator_icons = None
         self.initializing = True
         self.session = session_type(Gdk.Display.get_default())
-        self.set_default_size(920, 820)
+        self.set_default_size(875, 720)
         self.set_size_request(390, 380)
         self.set_icon(app_icon(64))
         style(self, "cf")
@@ -130,14 +130,15 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
     def apply_layout(self):
         self.set_keep_above(self.cfg.above and self.session=="X11")
         compact = self.cfg.compact
-        self.metrics_area.set_visible(not compact)
-        self.monitor_rule.set_visible(not compact)
+        expanded = self.section in ("Autoclicker","Keyboard","Statistics") and not compact
+        self.metrics_area.set_visible(expanded)
+        self.monitor_rule.set_visible(expanded)
         for text in self.rail_text:
             text.set_visible(not compact)
         if compact:
             self.resize(590,590)
         elif self.get_size().width<700:
-            self.resize(920,820)
+            self.resize(875,720)
 
     def key_press(self,widget,event):
         if event.keyval==Gdk.KEY_Escape and self.engine.stats().active:
@@ -150,13 +151,24 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
                 return True
         return False
 
+    def ensure_page(self,name):
+        builder = self.builders.pop(name,None)
+        if builder:
+            page = self.pages[name]
+            builder(page)
+            page.show_all()
+
     def navigate(self,name):
         if self.recorder.active and name!="Recorder":
             self.pause_recording()
             self.message("Stop or discard the paused recording to switch sections.")
             return
+        self.ensure_page(name)
         self.section = name
         self.stack.set_visible_child_name(name)
+        show_metrics = name in ("Autoclicker","Keyboard","Statistics") and not self.cfg.compact
+        self.metrics_area.set_visible(show_metrics)
+        self.monitor_rule.set_visible(show_metrics)
         for page,b in self.navigation.items():
             style(b,"selected",page==name)
         self.title_text.set_text(name)
@@ -204,6 +216,7 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
         self.prefs.connect("clicked", lambda *_: self.preferences())
         header.pack_end(self.prefs)
         self.set_titlebar(header)
+        self.header = header
 
         layout = box()
         self.add(layout)
@@ -314,18 +327,19 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
         add(extras,hint("Cycle through x,y pairs such as 120,80; 240,90. Switch off to follow the live cursor."))
         if self.session!="X11":
             add(extras,hint("Saved coordinates and absolute travel require X11."))
-        self.keyboard_page(self.pages["Keyboard"])
-        self.routines_page(self.pages["Routines"])
-        self.recorder_page(self.pages["Recorder"])
+        self.pending_tree = 0
+        self.builders = {"Keyboard":self.keyboard_page, "Routines":self.routines_page,
+                         "Recorder":self.recorder_page,"Settings":self.settings_page}
         self.stats_page(self.pages["Statistics"])
-        self.settings_page(self.pages["Settings"])
         self.banner = add(shell,pad(wrap_label("error"),20,5))
         self.platform_button = button("Request desktop input permission")
         self.platform_button.connect("clicked",lambda *_:self.portal and self.portal.enable_pointer(keyboard=True))
         add(shell,self.platform_button)
         self.run_info = add(shell,pad(hint("","label"),20,5))
+        self.progress_bar = add(shell,pad(Gtk.ProgressBar(),20,3))
+        self.progress_bar.get_accessible().set_name("Estimated run progress")
 
-        footer = style(box(True), "footer")
+        self.footer = footer = style(box(True), "footer")
         add(shell, footer)
         actions = pad(box(True, 9), 20, 12)
         add(footer, actions)
@@ -618,7 +632,10 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
         elif name=="toggle":
             self.start_run()
             self.held_run = self.cfg.hold_mode and self.section=="Autoclicker" and self.pending_finish
-        elif name.startswith("run:") and name[4:] in self.library.routines:
+        elif name.startswith("run:") and name in self.library.shortcuts:
+            if self.portal and self.portal.requested.get(name)!=self.library.shortcuts[name]:
+                self.message("Reconfigure desktop shortcuts in Preferences.")
+                return
             self.guard(lambda:self.launch_steps(self.library.routines[name[4:]].steps))
 
     def tick(self):
@@ -651,10 +668,13 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
         self.start_btn.set_sensitive(bool(ready and playable and not self.pending_finish and not recording and not issue
                                          and not getattr(self,"pref_open",False)))
         self.stop_btn.set_sensitive(s.active or recording)
+        self.footer.set_visible(playable or s.active or recording)
         style(self.stop_btn,"live",s.active or recording)
-        for name,page in self.pages.items():
-            if name!="Statistics":
-                page.set_sensitive(not s.active)
+        if getattr(self,"_running",None)!=s.active:
+            self._running = s.active
+            for name,page in self.pages.items():
+                if name!="Statistics":
+                    page.set_sensitive(not s.active)
         self.prefs.set_sensitive(not s.active and not recording)
         state = ("Paused" if self.recorder.paused else "Recording") if recording else (
                  "Running" if s.active else "Error" if issue or (s.error and self.notice==s.error) else "Idle")
@@ -666,16 +686,20 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
                     f"Iteration {s.iteration:,}    {s.runtime:.1f} s    {left}")
         self.run_info.set_text(progress)
         self.run_info.set_visible(s.active)
+        self.progress_bar.set_visible(s.active and s.remaining is not None)
+        if s.active and s.remaining is not None:
+            self.progress_bar.set_fraction(min(1,s.runtime/max(.001,s.runtime+s.remaining)))
         self.detail.set_text(f"{s.kps} keys/s    {s.keys:,} presses    {s.inputs:,} events    "
                              f"Mean interval {s.mean:.2f} ms    Mean error {s.jitter:.2f} ms")
         self.graph.queue_draw()
-        tray = "Tray connected" if self.tray_available() else "Tray unavailable"
-        platform = "X11 with XTEST" if self.bound else "Check X11 bindings"
-        if self.portal:
-            platform = "Wayland portal. Absolute paths and routine shortcuts are unavailable."
-        elif self.session!="X11":
-            platform = "Desktop input unavailable"
-        self.capabilities.set_text(platform+"    "+tray)
+        if self.section=="Settings":
+            tray = "Tray connected" if self.tray_available() else "Tray unavailable"
+            platform = "X11 with XTEST" if self.bound else "Check X11 bindings"
+            if self.portal:
+                platform = "Wayland portal. Absolute paths unavailable. Configure shortcuts after changing a routine."
+            elif self.session!="X11":
+                platform = "Desktop input unavailable"
+            self.capabilities.set_text(platform+"    "+tray)
         seconds = int(s.elapsed)
         h, remain = divmod(seconds, 3600)
         m, sec = divmod(remain, 60)
@@ -691,7 +715,7 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
         if self.portal:
             if self.portal.busy:
                 portal_hint = "Waiting for desktop permission…"
-            elif self.portal.access and len(self.portal.descriptions) < 2:
+            elif self.portal.access and not {"toggle","emergency"}.issubset(self.portal.descriptions):
                 portal_hint = "Global keys are unassigned. Use Preferences or bind clickflow --stop in desktop settings."
             elif self.portal.pointer_supported and not self.portal.access:
                 portal_hint = "Allow pointer access to click in this Wayland session."
@@ -702,12 +726,12 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
         self.platform_button.set_sensitive(bool(self.portal and not self.portal.busy))
         if hasattr(self, "tray_start"):
             self.tray_start.set_sensitive(self.start_btn.get_sensitive())
-            self.tray_stop.set_sensitive(s.active)
+            self.tray_stop.set_sensitive(s.active or recording)
 
     def setup_tray(self):
         self.menu = Gtk.Menu()
         for title, callback in [("Open ClickFlow", self.present_window), ("Start", self.start_run),
-                                ("Stop", self.engine.stop), ("Quit", self.quit_app)]:
+                                ("Stop", lambda:self.action("emergency")), ("Quit", self.quit_app)]:
             if title == "Quit":
                 self.menu.append(Gtk.SeparatorMenuItem())
             item = Gtk.MenuItem(label=title)
@@ -858,7 +882,7 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
                 add(row, edit)
         elif self.portal and self.portal.shortcuts_version:
             configure = button("Configure desktop shortcuts", "input-keyboard-symbolic")
-            configure.connect("clicked", lambda *_: self.portal.enable_keys(draft))
+            configure.connect("clicked", lambda *_: self.portal.enable_keys(draft,self.library.shortcuts))
             add(content, configure)
             info = wrap_label("sub")
             info.set_text("Choose both shortcuts in the desktop permission dialog.")
@@ -896,7 +920,8 @@ class Window(Gtk.ApplicationWindow, Preferences, Routines):
                     self.bind_keys(draft,self.library)
                     self.bound = self.hotkeys.conn.has_extension("XTEST")
                 self.cfg = draft
-                self.theme_choice.set_active_id(draft.theme)
+                if hasattr(self,"theme_choice"):
+                    self.theme_choice.set_active_id(draft.theme)
                 self.save_later()
                 if self.bound:
                     self.notice = ""

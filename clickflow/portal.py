@@ -1,5 +1,6 @@
 """User-authorized Wayland pointer and shortcut sessions via XDG Desktop Portal."""
 from uuid import uuid4
+from hashlib import sha256
 
 from gi.repository import Gio, GLib
 from .keys import symbol, character_symbol, check_keys
@@ -76,6 +77,8 @@ class Portals:
         self.pointer_session = self.keys_session = None
         self.access = False
         self.descriptions = {}
+        self.key_ids = {}
+        self.requested = {}
         self.held = set()
         self.pending = {}
         self.closed = False
@@ -198,10 +201,11 @@ class Portals:
             self.update("")
         self.create(REMOTE, created)
 
-    def enable_keys(self, cfg):
+    def enable_keys(self, cfg, routines=None):
         if self.busy or not self.shortcuts_version:
             return
-        if self.keys_session and self.shortcuts_version >= 2:
+        shortcuts = dict(toggle=cfg.toggle,emergency=cfg.emergency,**(routines or {}))
+        if self.keys_session and self.shortcuts_version >= 2 and self.requested==shortcuts:
             self.call(ROOT, KEYS, "ConfigureShortcuts", V("(osa{sv})", (self.keys_session, "", {})),
                       lambda out, err: self.update(err))
             return
@@ -210,15 +214,19 @@ class Portals:
             self.keys_session = None
             self.descriptions.clear()
             self.held.clear()
+        self.requested = shortcuts
+        self.key_ids = {name if name in ("toggle","emergency") else
+                        "routine_"+sha256(name.encode()).hexdigest()[:24]:name for name in shortcuts}
         self.operation = KEYS
         self.update("")
         def created(handle):
             self.keys_session = handle
             triggers = []
-            for name, title in [("toggle", "Start or stop clicking"), ("emergency", "Emergency stop")]:
-                mods = getattr(cfg, name).split("+")
+            for identifier,name in self.key_ids.items():
+                title = {"toggle":"Start or stop automation","emergency":"Emergency stop"}.get(name,"Run "+name[4:])
+                mods = shortcuts[name].split("+")
                 trigger = "+".join([m.upper() if m != "Super" else "LOGO" for m in mods[:-1]] + mods[-1:])
-                triggers.append((name, {"description": V("s", title), "preferred_trigger": V("s", trigger)}))
+                triggers.append((identifier, {"description": V("s", title), "preferred_trigger": V("s", trigger)}))
             self.request(KEYS, "BindShortcuts", "(oa(sa{sv})sa{sv})", (handle, triggers, ""), {}, bound)
         def bound(data):
             self.operation = None
@@ -227,11 +235,11 @@ class Portals:
 
     def _labels(self, items):
         had_stop = "emergency" in self.descriptions
-        self.descriptions = {key: opts["trigger_description"] for key, opts in items
-                             if key in ("toggle", "emergency") and opts.get("trigger_description")}
+        self.descriptions = {self.key_ids[key]: opts["trigger_description"] for key, opts in items
+                             if key in self.key_ids and opts.get("trigger_description")}
         if had_stop and "emergency" not in self.descriptions:
             self.lost()
-        self.update("" if len(self.descriptions) == 2 else "The desktop left a shortcut unassigned. Open Preferences to configure it.")
+        self.update("" if len(self.descriptions) == len(self.key_ids) else "The desktop left a shortcut unassigned. Open Preferences to configure it.")
 
     def _shortcut_signal(self, bus, sender, path, iface, signal, params):
         args = params.unpack()
@@ -245,9 +253,11 @@ class Portals:
                 self.released()
         elif signal == "Activated" and args[1] == "emergency":
             self.action("emergency")
-        elif signal == "Activated" and args[1] == "toggle" and args[1] not in self.held:
-            self.held.add(args[1])
-            self.action(args[1])
+        elif signal=="Activated" and args[1] not in self.held:
+            action = self.key_ids.get(args[1])
+            if action and action in self.descriptions:
+                self.held.add(args[1])
+                self.action(action)
 
     def _closed(self, bus, sender, path, iface, signal, params):
         if path in (self.pointer_session, self.keys_session):

@@ -3,21 +3,17 @@ import os
 import tempfile
 import unittest
 
-from gi.repository import Gio
 from Xlib import X,XK
-from Xlib.ext import xtest
-from test_desktop import pump,until,Gtk,Gdk,Window
+from test_desktop import pump,until,Window,desktop_application
 from xclient import Receiver
 from clickflow.model import Action as A,example
 from clickflow.forms import Parameters
-from clickflow.library import Routine
 
 
 class AutomationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = Gtk.Application(application_id="app.clickflow.Automation",flags=Gio.ApplicationFlags.NON_UNIQUE)
-        cls.app.register(None)
+        cls.app = desktop_application()
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -154,3 +150,45 @@ class AutomationTests(unittest.TestCase):
             self.w.launch_steps([A("key",key="Ctrl+a",hold=60000)])
         self.assertFalse(self.w.engine.stats().active)
         self.assertFalse(self.rx.can_grab("F8"))
+
+    def test_record_pointer_and_replay_conversion(self):
+        from Xlib.ext import xtest
+        w = self.w
+        w.navigate("Recorder")
+        w.present_window()
+        pump(.25)
+        w.record_action("Record")
+        pump(.05)
+        x,y = w.pad.translate_coordinates(w,24,24)
+        _,rx,ry = w.get_window().get_origin()
+        self.rx.root.warp_pointer(rx+x,ry+y)
+        self.rx.d.sync()
+        pump(.03)
+        for button in (1,4):
+            for edge in (X.ButtonPress,X.ButtonRelease):
+                xtest.fake_input(self.rx.d,edge,button)
+                self.rx.d.sync()
+                pump(.03)
+        w.record_action("Pause")
+        self.assertTrue(w.recorder.paused)
+        w.record_action("Stop")
+        steps = w.recorder.convert()
+        self.assertIn("move",[a.kind for a in steps])
+        self.assertIn("click",[a.kind for a in steps])
+        self.assertIn("scroll",[a.kind for a in steps])
+
+    def test_loop_run_recording_exclusion_and_time_fields(self):
+        w = self.w
+        w.parts[0].set_text("48")
+        self.assertEqual(w.cfg.interval,172800100)
+        w.parts[0].set_text("0")
+        w.repeat.set_active(2)
+        w.duration.set(260)
+        w.start_run()
+        self.assertTrue(w.pending_finish)
+        w.navigate("Recorder")
+        w.record_action("Record")
+        self.assertFalse(w.recorder.active)
+        until(lambda:not w.pending_finish)
+        self.assertEqual(len(self.rx.events()),6)
+        self.assertTrue(.25<=w.engine.stats().runtime<=.5)

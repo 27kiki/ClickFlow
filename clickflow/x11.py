@@ -169,12 +169,15 @@ class XHotkeys:
     def reserve_stop(self, actions, library, standalone=False):
         """Keep stop reachable while the job itself changes the X modifier mask."""
         modifiers = set()
+        reserved = {code for code,mask in self.bindings if mask==0}
         aliases = {"Control":"Ctrl","Alt":"Alt","Shift":"Shift","Super":"Super","Meta":"Alt"}
         def inspect(a):
             if a.kind=="text":
                 modifiers.add("Shift")
             if a.kind in ("key","down"):
                 for key in chord(a.key):
+                    if self.conn.keysym_to_keycode(symbol(key)) in reserved:
+                        raise ValueError(f"{key} is a global shortcut. Choose another key or change the shortcut.")
                     prefix = key.split("_")[0]
                     if prefix in aliases:
                         modifiers.add(aliases[prefix])

@@ -38,11 +38,18 @@ def children(widget):
             yield from children(child)
 
 
+def desktop_application():
+    if not hasattr(desktop_application,"app"):
+        app = Gtk.Application(application_id="app.clickflow.Tests", flags=Gio.ApplicationFlags.NON_UNIQUE)
+        app.register(None)
+        desktop_application.app = app
+    return desktop_application.app
+
+
 class DesktopTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = Gtk.Application(application_id="app.clickflow.Tests", flags=Gio.ApplicationFlags.NON_UNIQUE)
-        cls.app.register(None)
+        cls.app = desktop_application()
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

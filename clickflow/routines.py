@@ -35,8 +35,7 @@ class Routines:
         tool(line,"Save",lambda:self.guard(self.save_routine),"document-save-symbolic")
         line = add(panel,box(gap=6))
         self.rshortcut = add(line,field("Optional shortcut",width=16),True)
-        self.rshortcut.set_sensitive(self.session=="X11")
-        self.rshortcut.set_tooltip_text("X11 only. Example Ctrl+F9. Leave empty to remove.")
+        self.rshortcut.set_tooltip_text("Example Ctrl+F9. On Wayland configure desktop shortcuts in Preferences.")
         self.action_kind = add(line,choices("Step type",KINDS.values()),True)
         tool(line,"Add step",lambda:self.guard(self.append_step),"list-add-symbolic")
         self.tree_model = Gtk.TreeStore(bool,str,object)
@@ -61,6 +60,8 @@ class Routines:
         self.new_routine([])
 
     def refresh_library(self,*_):
+        if not hasattr(self,"search"):
+            return
         query = self.search.get_text().casefold()
         self.saved.remove_all()
         for name,r in sorted(self.library.routines.items()):
@@ -69,6 +70,7 @@ class Routines:
         self.saved.set_active(0)
 
     def new_routine(self,steps,name="",folder="",tags="",shortcut=""):
+        self.ensure_page("Routines")
         self.rname.set_text(name)
         self.rfolder.set_text(folder)
         self.rtags.set_text(tags)
@@ -257,7 +259,11 @@ class Routines:
         self.rec_buttons = {}
         for title in ("Record","Pause","Stop","Discard"):
             self.rec_buttons[title] = tool(line,title,lambda t=title:self.record_action(t),expand=True)
+        # A click on Pause must not steal focus and immediately resume a paused pad.
+        self.rec_buttons["Pause"].set_focus_on_click(False)
         self.rec_status = add(pane,label("Ready","label"))
+        if self.session!="X11":
+            add(pane,hint("Wayland recording uses live-cursor clicks. Absolute paths are unavailable."))
         self.pad = add(pane,style(Gtk.EventBox(can_focus=True),"capture"))
         self.pad.set_size_request(-1,152)
         self.pad.get_accessible().set_name("Recording pad")
@@ -267,6 +273,7 @@ class Routines:
                             Gdk.EventMask.KEY_PRESS_MASK | Gdk.EventMask.KEY_RELEASE_MASK |
                             Gdk.EventMask.FOCUS_CHANGE_MASK)
         self.pad.connect("event",self.capture_event)
+        self.pad.connect("focus-out-event",lambda *_:self.pause_recording())
         self.connect("focus-out-event",lambda *_:self.pause_recording())
         pane = card(page,"Edit playback")
         self.first = row(pane,"First step",field("First step",1))
@@ -281,6 +288,7 @@ class Routines:
         for key,w in self.rec_buttons.items():
             w.set_sensitive((r.active if key in ("Pause","Stop") else not r.active and not r.steps)
                             if key!="Discard" else bool(r.steps or r.active))
+        self.rec_buttons["Pause"].get_accessible().set_name("Resume" if r.paused else "Pause")
         self.rec_buttons["Pause"].get_child().get_children()[-1].set_text("Resume" if r.paused else "Pause")
         self.convert_btn.set_sensitive(bool(r.steps) and not r.active)
         self.rec_status.set_text(("Paused" if r.paused else "Recording" if r.active else "Ready")+
@@ -321,7 +329,7 @@ class Routines:
             return False
         t = event.type
         E = Gdk.EventType
-        if t==E.FOCUS_CHANGE and not getattr(event,"in",True):
+        if t==E.FOCUS_CHANGE and not widget.has_focus():
             return self.pause_recording()
         if not widget.has_focus():
             return False
@@ -345,8 +353,8 @@ class Routines:
                 if event.direction!=D.SMOOTH:
                     r.push("scroll",(-1 if event.direction in (D.UP,D.LEFT) else 1,
                                      event.direction in (D.LEFT,D.RIGHT)))
-            elif t in (E.BUTTON_PRESS,E.BUTTON_RELEASE) and 1 <= event.button <= 3:
-                r.push("press" if t==E.BUTTON_PRESS else "release",("Left","Middle","Right")[event.button-1])
+            elif t in (E.BUTTON_PRESS,E.BUTTON_RELEASE) and 1 <= event.get_button()[1] <= 3:
+                r.push("press" if t==E.BUTTON_PRESS else "release",("Left","Middle","Right")[event.get_button()[1]-1])
         else:
             return False
         if t!=E.MOTION_NOTIFY or len(r.steps)%16==0:

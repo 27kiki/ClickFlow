@@ -158,3 +158,13 @@ class PortalTests(unittest.TestCase):
         until(lambda: not self.engine.stats().active)
         self.assertIn("screen stream", self.engine.stats().error)
         self.assertEqual(len(self.events),3)
+
+    def test_routine_requires_explicit_binding_and_assigned_id(self):
+        p = self.client
+        p.enable_keys(Settings(),{"run:Sample":"Ctrl+F10"})
+        until(lambda:len(p.descriptions)==3)
+        key = next(k for k in p.key_ids if k.startswith("routine_"))
+        for trigger in ["unknown",key,key]:
+            self.bus.emit_signal(None,ROOT,KEYS,"Activated",V("(osta{sv})",(p.keys_session,trigger,1,{})))
+        pump(.05)
+        self.assertEqual(self.actions,["run:Sample"])

@@ -122,3 +122,12 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(.19 < e.stats().runtime < 1)
         self.assertLess(e.stats().mean,5)
         self.assertGreaterEqual(e.stats().jitter,0)
+
+    def test_large_rate_buckets_and_reset(self):
+        e = Engine()
+        for _ in range(5000):
+            e._event("key",True)
+        self.assertEqual(e.stats().kps,5000)
+        self.assertLessEqual(len(e.recent),101)
+        e.reset()
+        self.assertEqual(e.stats().kps,0)

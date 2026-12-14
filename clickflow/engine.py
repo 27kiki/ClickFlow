@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import threading
 import time
 
-from .model import Action, analyze
+from .model import analyze
 from .scheduler import Scheduler
 
 
@@ -37,13 +37,12 @@ class Engine:
         self.thread = self.started = self.length = None
         self.error = self.current = ""
         self.step = self.steps = self.iteration = self.runtime = 0
-        self.recent = deque(maxlen=4096)
+        self.recent = deque(maxlen=101)
         self.reset()
 
     def start(self, cfg, open_pointer, finished=lambda: None):
         cfg.validate()
-        return self.play([Action("click", interval=cfg.interval, button=cfg.button,
-                                 count=cfg.limit if cfg.limited else 0)], {}, open_pointer, finished)
+        return self.play([cfg.mouse()], {}, open_pointer, finished)
 
     def play(self, actions, library, opener, finished=lambda: None, *, standalone=False):
         actions, library = deepcopy((actions, library))
@@ -53,6 +52,7 @@ class Engine:
                 return False
             self.cancel.clear()
             self.recent.clear()
+            self.recent_keys = self.recent_clicks = 0
             self.error = ""
             self.current = "Preparing"
             self.length, self.steps = length, len(actions)
@@ -106,15 +106,22 @@ class Engine:
                 self.total += int(click)
                 self.keys += int(key)
                 now = time.monotonic()
-                self.recent.append((now, click))
-                self.recent_clicks += int(click)
                 self._prune(now)
+                tick = int(now*100)
+                if not self.recent or self.recent[-1][0]!=tick:
+                    self.recent.append([tick,0,0])
+                self.recent[-1][1 if click else 2] += 1
+                self.recent_clicks += int(click)
+                self.recent_keys += int(key)
 
     def _prune(self, now):
-        while self.recent and (self.recent[0][0] <= now-1 or len(self.recent) == self.recent.maxlen):
-            self.recent_clicks -= int(self.recent.popleft()[1])
+        cutoff = int(now*100)-100
+        while self.recent and self.recent[0][0] <= cutoff:
+            _,clicks,keys = self.recent.popleft()
+            self.recent_clicks -= clicks
+            self.recent_keys -= keys
         if not self.recent:
-            self.recent_clicks = 0
+            self.recent_keys = self.recent_clicks = 0
 
     def stop(self):
         self.cancel.set()
@@ -126,7 +133,7 @@ class Engine:
 
     def reset(self):
         with self.lock:
-            self.total = self.keys = self.inputs = self.recent_clicks = self.accumulated = 0
+            self.total = self.keys = self.inputs = self.recent_clicks = self.recent_keys = self.accumulated = 0
             self.samples = self.gaps = self.errors = self.late = 0
             self.recent.clear()
             if self.started is not None:
@@ -139,9 +146,9 @@ class Engine:
             active = self.started is not None
             elapsed = self.accumulated + (now-self.started if active else 0)
             runtime = now-self.run_start if active else self.runtime
-            remaining = None if self.length is None else max(0, self.length/1000-runtime)
+            remaining = None if self.length is None or self.length.bit_length()>1023 else max(0, self.length/1000-runtime)
             divisor = max(1, self.samples) * 1e6
             return Stats(active, self.total, elapsed, self.recent_clicks, self.error, self.keys,
-                         len(self.recent)-self.recent_clicks, self.inputs, self.current, self.step,
+                         self.recent_keys, self.inputs, self.current, self.step,
                          self.steps, self.iteration, remaining, self.gaps/divisor, self.errors/divisor,
                          self.late, runtime)
