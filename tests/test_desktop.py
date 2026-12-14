@@ -38,11 +38,18 @@ def children(widget):
             yield from children(child)
 
 
+def desktop_application():
+    if not hasattr(desktop_application,"app"):
+        app = Gtk.Application(application_id="app.clickflow.Tests", flags=Gio.ApplicationFlags.NON_UNIQUE)
+        app.register(None)
+        desktop_application.app = app
+    return desktop_application.app
+
+
 class DesktopTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = Gtk.Application(application_id="app.clickflow.Tests", flags=Gio.ApplicationFlags.NON_UNIQUE)
-        cls.app.register(None)
+        cls.app = desktop_application()
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -82,7 +89,7 @@ class DesktopTests(unittest.TestCase):
         w = self.w
         w.parts[3].set_text("0")
         w.parts[0].set_text("1")
-        self.assertEqual(w.cfg.interval, MAX_MS)
+        self.assertEqual(w.cfg.interval, 3_600_000)
         w.hide()
         self.rx.tap("F6")
         until(lambda: w.engine.stats().total == 1)
@@ -266,7 +273,7 @@ class DesktopTests(unittest.TestCase):
         traywin.destroy()
         until(w.get_visible)
         self.assertEqual([i.get_label() for i in w.menu.get_children() if not isinstance(i, Gtk.SeparatorMenuItem)],
-                         ["Open ClickFlow", "Start", "Stop", "Quit"])
+                         ["Open ClickFlow 2.0", "Start", "Stop", "Quit"])
 
     def test_clean_shutdown_while_clicking(self):
         self.w.start_run()

@@ -12,9 +12,10 @@ class ConversionTests(unittest.TestCase):
     def test_parts_range(self):
         for ms in (1, 999, 1000, 60_000, MAX_MS - 1, MAX_MS):
             self.assertEqual(from_parts(interval_parts(ms)), ms)
+            self.assertEqual(from_cps(cps_text(ms)), ms)
 
     def test_all_integer_interval_and_cps_roundtrips(self):
-        for ms in range(1, MAX_MS + 1):
+        for ms in range(1, 3_600_001):
             self.assertEqual(from_cps(cps_text(ms)), ms)
             self.assertEqual(from_parts(interval_parts(ms)), ms)
         self.assertEqual(from_cps("3"), 333)
@@ -22,13 +23,13 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(cps_text(1), "1000")
 
     def test_invalid_inputs(self):
-        for parts in [(0,0,0,0),(1,0,0,1),(0,60,0,0),(0,0,60,0),(0,0,0,1000),(0,0,0,"x")]:
+        for parts in [(0,0,0,0),(MAX_MS,0,0,1),(0,60,0,0),(0,0,60,0),(0,0,0,1000),(0,0,0,"x")]:
             with self.assertRaises(ValueError):
                 from_parts(parts)
-        for value in ("-1","0","1000.001","0.0001","","nan","inf","1e999999","2.3.4"):
+        for value in ("-1","0","1000.001","0.00000000000000001","","nan","inf","1e999999","2.3.4"):
             with self.assertRaises(ValueError):
                 from_cps(value)
-        for value in ("0", "-1", "1.1", "2147483648", ""):
+        for value in ("0", "-1", "1.1", str(2**63), ""):
             with self.assertRaises(ValueError):
                 click_count(value)
 

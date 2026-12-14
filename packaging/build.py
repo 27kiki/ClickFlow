@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_ID = "app.clickflow.ClickFlow"
-DEB = "clickflow_1.0.0_all.deb"
+DEB = "clickflow_2.0.0_all.deb"
 PORTABLE = "ClickFlow.pyz"
 
 
@@ -58,10 +58,13 @@ def build(dest):
             "LICENSE": "usr/share/doc/clickflow/copyright",
             "README.md": "usr/share/doc/clickflow/README.md",
         }
-        for name in ("light.png", "dark.png"):
+        for name in ("light.png", "dark.png", "routines.png"):
             image = f"docs/screenshots/{name}"
             files[image] = f"usr/share/doc/clickflow/{image}"
-        for name in ("THIRD-PARTY.md", "docs/development.md"):
+        for name in ("THIRD-PARTY.md", "RELEASE_NOTES.md", "CHANGELOG.md", "docs/development.md", "docs/architecture.md",
+                     "docs/compatibility.md", "docs/migration.md", "docs/verification.md",
+                     "docs/implementation.md", "docs/results/paired.csv", "docs/results/1.0.0.csv",
+                     "docs/releases/v1.0.0.md", "docs/releases/v1.0.0-verification.md"):
             files[name] = f"usr/share/doc/clickflow/{name}"
         for source, target in files.items():
             out = root / target

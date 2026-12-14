@@ -11,7 +11,9 @@ from .window import Window
 
 class Application(Gtk.Application):
     def __init__(self):
-        super().__init__(application_id="app.clickflow.ClickFlow", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        super().__init__(
+            application_id="app.clickflow.ClickFlow", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE
+        )
         self.window = None
 
     def do_activate(self):
@@ -45,20 +47,25 @@ class Application(Gtk.Application):
 def main():
     args = sys.argv[1:]
     if args in (["--help"], ["-h"]):
-        print("Usage: clickflow [--toggle | --stop | --version]\nOpen ClickFlow, toggle an existing session, or stop clicking.")
+        print(
+            "Usage: clickflow [--toggle | --stop | --check | --version]\nOpen ClickFlow, toggle an existing session, or stop clicking."
+        )
         return 0
     if args == ["--version"]:
-        print("ClickFlow 1.0.0")
+        print("ClickFlow 2.0.0")
         return 0
     if args not in ([], ["--toggle"], ["--stop"]):
         print("Unknown arguments. Use clickflow --help.", file=sys.stderr)
         return 2
-    GLib.set_application_name("ClickFlow")
+    GLib.set_application_name("ClickFlow 2.0")
     GLib.set_prgname("app.clickflow.ClickFlow")
     if not Gtk.init_check()[0]:
-        print("ClickFlow needs a graphical Linux desktop. Open it inside your desktop session.", file=sys.stderr)
+        print(
+            "ClickFlow needs a graphical Linux desktop. Open it inside your desktop session.", file=sys.stderr
+        )
         return 1
     app = Application()
+
     def terminate():
         if app.window:
             app.window.quit_app()
