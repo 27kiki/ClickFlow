@@ -33,7 +33,7 @@ class PortalTests(unittest.TestCase):
         self.infos = []
         self.addCleanup(self.bus.close_sync, None)
         self.add_iface(REMOTE, [method("CreateSession", ["a{sv}"], "o"), method("SelectDevices", ["o","a{sv}"], "o"),
-               method("Start", ["o","s","a{sv}"], "o"), method("NotifyPointerButton", ["o","a{sv}","i","u"])],
+               method("Start", ["o","s","a{sv}"], "o"), method("NotifyKeyboardKeysym", ["o","a{sv}","i","u"]), method("NotifyPointerAxisDiscrete", ["o","a{sv}","u","i"]), method("NotifyPointerButton", ["o","a{sv}","i","u"])],
                '<property name="AvailableDeviceTypes" type="u" access="read"/>')
         self.add_iface(KEYS, [method("CreateSession", ["a{sv}"], "o"),
                method("BindShortcuts", ["o","a(sa{sv})","s","a{sv}"], "o")],
@@ -51,7 +51,7 @@ class PortalTests(unittest.TestCase):
 
     def handle(self, con, sender, path, iface, name, params, reply):
         args = params.unpack()
-        if name == "NotifyPointerButton":
+        if name.startswith("Notify"):
             self.events.append(tuple(args[2:]))
             reply.return_value(None)
             return
@@ -67,9 +67,9 @@ class PortalTests(unittest.TestCase):
             self.add_iface(PREFIX + "Session", [method("Close", [])], path=session)
             data["session_handle"] = V("s", session)
         elif name == "SelectDevices":
-            self.assertEqual(opts["types"], 2)
+            self.assertEqual(opts["types"], getattr(self, "device_types", 2))
         elif name == "Start":
-            data["devices"] = V("u", 2)
+            data["devices"] = V("u", getattr(self, "device_types", 2))
         elif name == "BindShortcuts":
             items = [(key, {"trigger_description": V("s", meta["preferred_trigger"])}) for key, meta in args[1]]
             data["shortcuts"] = V("a(sa{sv})", items)
@@ -143,3 +143,18 @@ class PortalTests(unittest.TestCase):
         pump(.05)
         self.assertEqual(len(self.events), n)
         self.assertEqual(self.events[-1], (0x110, 0))
+
+    def test_keyboard_permission_and_horizontal_scroll(self):
+        from clickflow.model import Action
+        self.client.available = self.device_types = 3
+        self.client.enable_pointer(keyboard=True)
+        until(lambda: self.client.access)
+        self.engine.play([Action("text", text="a"), Action("scroll", steps=-1, horizontal=True)],
+                         {}, self.client.open_pointer)
+        until(lambda: not self.engine.stats().active)
+        self.assertFalse(self.engine.stats().error)
+        self.assertEqual(self.events, [(97,1),(97,0),(1,-1)])
+        self.engine.play([Action("click"), Action("move", x=1)], {}, self.client.open_pointer)
+        until(lambda: not self.engine.stats().active)
+        self.assertIn("screen stream", self.engine.stats().error)
+        self.assertEqual(len(self.events),3)

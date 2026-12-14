@@ -2,6 +2,7 @@
 from uuid import uuid4
 
 from gi.repository import Gio, GLib
+from .keys import symbol, character_symbol, check_keys
 
 BUS = "org.freedesktop.portal.Desktop"
 ROOT = "/org/freedesktop/portal/desktop"
@@ -13,7 +14,8 @@ FLAGS = Gio.DBusCallFlags.NONE
 
 
 class PortalPointer:
-    def __init__(self, bus, session):
+    def __init__(self, bus, session, devices=2):
+        self.devices = devices
         self.bus, self.session = bus, session
         self.down = None
 
@@ -25,6 +27,34 @@ class PortalPointer:
     def send(self, code, state):
         args = V("(oa{sv}iu)", (self.session, {}, code, state))
         self.bus.call_sync(BUS, ROOT, REMOTE, "NotifyPointerButton", args, None, FLAGS, 1500, None)
+
+    def check(self, action):
+        if action.kind in ("move", "drag") or action.points:
+            raise ValueError("Absolute movement needs a screen stream. Choose the live pointer on Wayland.")
+        if action.kind in ("key", "down", "up", "text"):
+            if not self.devices & 1:
+                raise ValueError("The desktop has not granted keyboard input access.")
+            check_keys(action, symbol, self.character)
+        elif action.kind in ("click", "press", "release", "scroll") and not self.devices & 2:
+            raise ValueError("The desktop has not granted pointer access.")
+
+    def character(self, char):
+        code = character_symbol(char)
+        if not code:
+            raise ValueError("Unsupported text character.")
+        return [code]
+
+    def key(self, key, down):
+        value = key if isinstance(key, int) else symbol(key)
+        args = V("(oa{sv}iu)", (self.session, {}, value, int(down)))
+        self.bus.call_sync(BUS, ROOT, REMOTE, "NotifyKeyboardKeysym", args, None, FLAGS, 1500, None)
+
+    def scroll(self, step, horizontal):
+        args = V("(oa{sv}ui)", (self.session, {}, int(horizontal), step))
+        self.bus.call_sync(BUS, ROOT, REMOTE, "NotifyPointerAxisDiscrete", args, None, FLAGS, 1500, None)
+
+    def button(self, button, down):
+        self.send({1: 0x110, 2: 0x112, 3: 0x111}[button], int(down))
 
     def click(self, button):
         self.down = {1: 0x110, 2: 0x112, 3: 0x111}[button]
@@ -38,7 +68,9 @@ class PortalPointer:
 
 
 class Portals:
-    def __init__(self, action, update, lost):
+    def __init__(self, action, update, lost, released=None):
+        self.released = released
+        self.available = self.devices = 0
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         self.action, self.update, self.lost = action, update, lost
         self.pointer_session = self.keys_session = None
@@ -90,8 +122,9 @@ class Portals:
 
     def probe(self):
         def found_remote(out, err):
-            self.pointer_supported = bool(out and out[0].get("AvailableDeviceTypes", 0) & 2)
-            self.update("" if self.pointer_supported else
+            self.available = out[0].get("AvailableDeviceTypes", 0) & 3 if out else 0
+            self.pointer_supported = bool(self.available & 2)
+            self.update("" if self.available else
                         "This Wayland session has no pointer-control portal. Use Cinnamon on Xorg to click.")
         def found_keys(out, err):
             self.shortcuts_version = out[0].get("version", 0) if out else 0
@@ -145,19 +178,21 @@ class Portals:
                 cb(handle)
         self.request(iface, "CreateSession", "(a{sv})", (), {"session_handle_token": V("s", "cf" + uuid4().hex)}, created)
 
-    def enable_pointer(self):
+    def enable_pointer(self, keyboard=False):
+        requested = self.available if keyboard else 2
         if self.busy or self.access:
             return
         self.operation = REMOTE
         self.update("")
         def created(handle):
             self.pointer_session = handle
-            self.request(REMOTE, "SelectDevices", "(oa{sv})", (handle,), {"types": V("u", 2)}, selected)
+            self.request(REMOTE, "SelectDevices", "(oa{sv})", (handle,), {"types": V("u", requested)}, selected)
         def selected(data):
             self.request(REMOTE, "Start", "(osa{sv})", (self.pointer_session, ""), {}, started)
         def started(data):
-            if not data.get("devices", 0) & 2:
-                self._fail(REMOTE, "The desktop did not grant pointer access.")
+            self.devices = data.get("devices", 0) & requested
+            if not self.devices:
+                self._fail(REMOTE, "The desktop did not grant input access.")
                 return
             self.access, self.operation = True, None
             self.update("")
@@ -206,6 +241,8 @@ class Portals:
             self._labels(args[1])
         elif signal == "Deactivated":
             self.held.discard(args[1])
+            if args[1] == "toggle" and self.released:
+                self.released()
         elif signal == "Activated" and args[1] == "emergency":
             self.action("emergency")
         elif signal == "Activated" and args[1] == "toggle" and args[1] not in self.held:
@@ -231,7 +268,7 @@ class Portals:
             self.update("The desktop closed the permission session.")
 
     def open_pointer(self):
-        return PortalPointer(self.bus, self.pointer_session if self.access else None)
+        return PortalPointer(self.bus, self.pointer_session if self.access else None, self.devices)
 
     def end_session(self, path):
         self.call(path, PREFIX + "Session", "Close", None)

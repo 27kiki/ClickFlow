@@ -7,6 +7,7 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GLib
 from Xlib import X, XK, display, error
 from Xlib.ext import xtest
+from .keys import character_symbol, check_keys, symbol
 
 MODS = ("Ctrl", "Alt", "Shift", "Super")
 MOD_KEYS = {"Control_L", "Control_R", "Shift_L", "Shift_R", "Super_L", "Super_R",
@@ -58,26 +59,84 @@ class XPointer:
             self.conn.close()
             raise RuntimeError("This X server does not provide XTEST.")
         self.pressed = None
+        self.pairs = 0
+        self.root = self.conn.screen().root
+        self.codes, self.characters = {}, {}
         return self
+
+    def code(self, key):
+        if key not in self.codes:
+            code = self.conn.keysym_to_keycode(symbol(key))
+            if not code:
+                raise ValueError(f"{key} is unavailable on this keyboard layout.")
+            self.codes[key] = code
+        return self.codes[key]
+
+    def character(self, char):
+        if char not in self.characters:
+            for code, level in self.conn.keysym_to_keycodes(character_symbol(char)):
+                if level in (0, 1):
+                    base = Gdk.keyval_name(self.conn.keycode_to_keysym(code, 0))
+                    if base:
+                        self.codes[base] = code
+                        self.characters[char] = (["Shift_L"] if level else []) + [base]
+                        break
+            else:
+                raise ValueError("Text contains a character unavailable on the active base keyboard layout.")
+        return self.characters[char]
+
+    def check(self, a):
+        check_keys(a, self.code, self.character)
+        for x, y in ([(a.x, a.y)] if a.kind in ("drag", "move") else a.points):
+            screen = self.conn.screen()
+            if x >= min(32768, screen.width_in_pixels) or y >= min(32768, screen.height_in_pixels):
+                raise ValueError(f"Point {x},{y} is outside the X11 screen.")
+
+    def position(self):
+        point = self.root.query_pointer()
+        return point.root_x, point.root_y
+
+    def move(self, x, y):
+        xtest.fake_input(self.conn, X.MotionNotify, root=self.root.id, x=x, y=y)
+        self.conn.flush()
+
+    def key(self, key, down):
+        xtest.fake_input(self.conn, X.KeyPress if down else X.KeyRelease, self.code(key))
+        self.conn.flush()
+
+    def button(self, button, down):
+        xtest.fake_input(self.conn, X.ButtonPress if down else X.ButtonRelease, button)
+        self.conn.flush()
+
+    def scroll(self, step, horizontal):
+        self.click((6 if horizontal else 4) + int(step > 0))
 
     def click(self, button):
         self.pressed = button
         xtest.fake_input(self.conn, X.ButtonPress, button)
         xtest.fake_input(self.conn, X.ButtonRelease, button)
-        self.conn.sync()
+        self.pairs += 1
+        # Flush every pair, bound outstanding requests without a round trip per click.
+        if self.pairs % 32:
+            self.conn.flush()
+        else:
+            self.conn.sync()
         self.pressed = None
 
     def __exit__(self, *_):
         try:
             if self.pressed is not None:
                 xtest.fake_input(self.conn, X.ButtonRelease, self.pressed)
-                self.conn.sync()
+            self.conn.sync()
         finally:
             self.conn.close()
 
 
 class XHotkeys:
-    def __init__(self, action, failed):
+    def __init__(self, action, failed, released=None):
+        self.on_release = released
+        self.release_id = 0
+        self.toggle_code = None
         self.action = action
         self.failed = failed
         self.conn = display.Display()
@@ -106,10 +165,11 @@ class XHotkeys:
         variants = {sum(group) for n in range(len(ignored) + 1) for group in combinations(ignored, n)}
         return masks, variants
 
-    def bind(self, toggle, emergency):
+    def bind(self, toggle, emergency, extra=None):
         desired = {}
         masks, variants = self._modifier_masks()
-        for action, shortcut in [("toggle", toggle), ("emergency", emergency)]:
+        shortcuts = dict(toggle=toggle, emergency=emergency, **(extra or {}))
+        for action, shortcut in shortcuts.items():
             mods, sym = split_shortcut(shortcut)
             code = self.conn.keysym_to_keycode(sym)
             if not code or any(m not in masks for m in mods):
@@ -117,6 +177,8 @@ class XHotkeys:
             mask = 0
             for m in mods:
                 mask |= masks[m]
+            if action == "toggle":
+                toggle_code = code
             for locks in variants:
                 pair = code, mask | locks
                 if pair in desired:
@@ -129,7 +191,7 @@ class XHotkeys:
                 self.root.grab_key(*pair, False, X.GrabModeAsync, X.GrabModeAsync, onerror=catcher)
                 self.conn.sync()
                 if catcher.get_error():
-                    name = toggle if desired[pair] == "toggle" else emergency
+                    name = shortcuts[desired[pair]]
                     raise ValueError(f"{name} is already in use. Record another shortcut.")
                 added.append(pair)
         except Exception:
@@ -140,9 +202,16 @@ class XHotkeys:
         for pair in self.bindings.keys() - desired.keys():
             self.root.ungrab_key(*pair)
         self.bindings = desired
-        self.names = toggle, emergency
+        self.names = toggle, emergency, extra
+        self.toggle_code = toggle_code
         self.conn.sync()
         GLib.idle_add(self._drain)
+
+    def _released(self):
+        self.release_id = 0
+        if self.on_release:
+            self.on_release()
+        return False
 
     def _io(self, fd, condition):
         if condition & (GLib.IO_ERR | GLib.IO_HUP):
@@ -165,6 +234,10 @@ class XHotkeys:
                         except ValueError as exc:
                             self.failed(str(exc))
                 elif event.type == X.KeyRelease:
+                    if event.detail == self.toggle_code and self.on_release:
+                        if self.release_id:
+                            GLib.source_remove(self.release_id)
+                        self.release_id = GLib.timeout_add(15, self._released)
                     if event.detail == self.grab_key:
                         # Secondary releases can go to the focused client after the grab ends.
                         self.held.clear()
@@ -173,12 +246,15 @@ class XHotkeys:
                     self.released[event.detail] = event.time
                 elif event.type == X.KeyPress:
                     repeat = (event.detail in self.held or self.released.pop(event.detail, None) == event.time)
+                    if self.release_id and event.detail == self.toggle_code and repeat:
+                        GLib.source_remove(self.release_id)
+                        self.release_id = 0
                     self.held.add(event.detail)
                     action = self.bindings.get((event.detail, event.state & 0xff))
                     if action and self.grab_key is None:
                         self.grab_key = event.detail
                     # Stop is idempotent and must work even after a missed release.
-                    if action == "emergency" or (action == "toggle" and not repeat):
+                    if action == "emergency" or (action and not repeat):
                         self.action(action)
         except (OSError, error.ConnectionClosedError) as exc:
             if self.io and not keep:
@@ -189,6 +265,9 @@ class XHotkeys:
         return keep
 
     def close(self):
+        if self.release_id:
+            GLib.source_remove(self.release_id)
+            self.release_id = 0
         if self.io:
             GLib.source_remove(self.io)
             self.io = 0

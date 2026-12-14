@@ -168,14 +168,18 @@ class Scheduler:
         if a.duration:
             x, y = self.io.position()
             t = start
+            last = (x, y)
             while t < end:
                 t = min(end, max(t+16*MS, self.now()))
                 yield t
                 p = (t-start)/(end-start)
                 u = p*p*(3-2*p) if a.path == "Ease" else p
                 bend = math.sin(p*math.pi)*.18 if a.path == "Arc" else 0
-                self.io.move(round(x+(a.x-x)*u), round(y+(a.y-y)*u*(1-bend)))
-                self.event("move", True)
+                point = round(x+(a.x-x)*u), round(y+(a.y-y)*u*(1-bend))
+                if point != last:
+                    self.io.move(*point)
+                    self.event("move", True)
+                    last = point
         else:
             self.io.move(a.x, a.y)
             self.event("move", True)
